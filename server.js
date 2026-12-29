@@ -1,6 +1,7 @@
 // Serves the page and the tables. No libraries: moves come in as POST, news goes out as server-sent events.
 import { createServer } from 'node:http';
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { readFileSync, readdirSync, writeFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { Room, MAX, SHAPE } from './src/room.js';
 import { keep, show } from './src/numbers.js';
@@ -29,7 +30,14 @@ export function serve({ onround = null, donate = '', saved = [], port = 8080, k 
   for (const d of saved) try { const r = Room.load(d, { k }); r.onround = onround; r.onchange = (x) => bot?.changed(x); rooms.set(r.code, r); } catch (e) { console.log('table lost:', e.message); }
   const mayOpen = (req) => { const ip = req.headers['x-real-ip'] || req.socket.remoteAddress, n = (made.get(ip) || 0) + 1; made.set(ip, n); return n <= 20; };
   const forget = setInterval(() => made.clear(), 600000); forget.unref();
-  const say = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'self' https://web.telegram.org" }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
+  // The page is sent small, and only once per version: a phone that has it already asks whether it is still the newest.
+  const small = gzipSync(page, { level: 9 }), tag = `"${createHash('sha256').update(page).digest('hex').slice(0, 16)}"`;
+  const front = (req, res) => {
+    const have = (req.headers['if-none-match'] || '').includes(tag), zip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    for (const [k, v] of Object.entries({ etag: tag, vary: 'accept-encoding', ...(zip && !have && { 'content-encoding': 'gzip' }) })) res.setHeader(k, v);
+    say(res, have ? 304 : 200, have ? '' : zip ? small : page, 'text/html; charset=utf-8', 'no-cache');
+  };
+  const say = (res, status, body, type = 'application/json', cache = 'no-store') => { res.writeHead(status, { 'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'self' https://web.telegram.org" }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
   const read = async (req) => {
     let s = '';
     for await (const c of req) { s += c; if (s.length > 6000) throw new Error('too long'); }
@@ -45,7 +53,7 @@ export function serve({ onround = null, donate = '', saved = [], port = 8080, k 
   const http = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x'), [, api, id, what] = url.pathname.split('/');
-      if (req.method === 'GET' && url.pathname === '/') return say(res, 200, page, 'text/html; charset=utf-8');
+      if (req.method === 'GET' && url.pathname === '/') return front(req, res);
       if (req.method === 'GET' && url.pathname === '/health') return say(res, 200, { ok: true, tables: rooms.size });
       if (req.method === 'GET' && url.pathname === '/icon.png' && icon) return say(res, 200, icon, 'image/png');
       if (req.method === 'GET' && url.pathname === '/banner.jpg' && banner) return say(res, 200, banner, 'image/jpeg');

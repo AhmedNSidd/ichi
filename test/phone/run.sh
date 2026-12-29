@@ -8,7 +8,7 @@ I=$(cd "$(dirname "$0")/../.." && pwd); OUT=${OUT:-/tmp/ichi-pictures}; mkdir -p
 one() { local n=$1; shift; timeout 85 node "$I/test/phone/$n.mjs" "$@" > "$OUT/$n$1.txt" 2>&1; echo "== $n $* (exit $?)"; tail -n 40 "$OUT/$n$1.txt" | cut -c1-600; }
 if [ $# -gt 0 ]; then for t in "$@"; do one "$t" & done; wait; exit; fi
 (cd "$I" && node build.js && npm test 2>&1 | grep -E '^(✖|not ok|(ℹ|#) (pass|fail))'; node test/fuzz.mjs 2500 $RANDOM)
-one solo & one two & one party & one line & wait
+one solo & one two & one party & one line & one open & wait
 one monkey 3 & one monkey 6 & one watch & one stuck & one down & one stale & wait
 one update & one path & one renew & one kb3 & one gest3 & one side & wait
 one looks s,m,l & one looks w,t & wait

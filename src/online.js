@@ -3,8 +3,8 @@ const VERSION = '/*VERSION*/';
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
 let myKey = store('ichi-key');
 if (!myKey) { myKey = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join(''); store('ichi-key', myKey); }
-const post = async (path, body = {}) => {
-  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000); // a dead line must not block the game
+const post = async (path, body = {}, ms = 10000) => {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms); // a dead line must not block the game
   const r = await fetch('api/' + path, { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: myKey, ...body }) }).finally(() => clearTimeout(t));
   const j = await r.json().catch(() => ({ error: 'no answer' }));
   if (!r.ok) throw new Error(j.error);
@@ -35,12 +35,21 @@ const WHY = { 'table is full': 'This table is full', 'no such table': 'This tabl
 const known = (e) => e.message in WHY; // the server said no. Anything else is the connection.
 const sorry = (e) => toast(WHY[e.message] || (e.name === 'Error' && e.message !== 'no answer' ? 'That did not work. Try again.' : 'No connection. Try again.'));
 
+// Opening Ichi: the first call can get lost, for example when Telegram closes the old page at the same moment. Try again before asking for a tap.
+async function firm(path, body) {
+  for (const ms of [3000, 5000, 0]) try { return await post(path, body, ms || undefined); } catch (e) {
+    if (known(e) || !ms) throw e;
+    if (ms > 3000) toast('Connecting…', true);
+    await new Promise((r) => setTimeout(r, ms / 8));
+  }
+}
 // One way in: you always end up at a table. The one you were invited to, the one you were sitting at, or a new one.
 async function sit(code) {
   try {
-    code ||= (await post('new', tgData ? { init: tgData } : {})).code;
-    const r = await post(code + '/join', tgData ? { init: tgData } : { name: store('ichi-name') });
+    code ||= (await firm('new', tgData ? { init: tgData } : {})).code;
+    const r = await firm(code + '/join', tgData ? { init: tgData } : { name: store('ichi-name') });
     if (r.key) myKey = r.key;
+    if ($('toast').textContent === 'Connecting…') $('toast').hidden = true;
   } catch (e) { if (!known(e)) { sorry(e); return door(code); } address(); sorry(e); return code && e.message !== 'sign in again' ? sit() : door(); } // no connection: the same table again, not a new one
   address(code);
   online = table(code);

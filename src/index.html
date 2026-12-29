@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#10172c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Ichi</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<main id="table">
+  <div id="cam">
+    <svg id="ring" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="f1" gradientUnits="userSpaceOnUse" x1="58" y1="0" x2="138" y2="0"><stop stop-color="#96a1c4" stop-opacity="0"/><stop offset=".7" stop-color="#96a1c4"/></linearGradient><linearGradient id="f2" gradientUnits="userSpaceOnUse" x1="142" y1="0" x2="62" y2="0"><stop stop-color="#96a1c4" stop-opacity="0"/><stop offset=".7" stop-color="#96a1c4"/></linearGradient></defs><g fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path stroke="url(#f1)" d="M58 24Q98 6 137 22"/><path stroke="#96a1c4" d="M129 13.5 138 22.5 126 27"/><path stroke="url(#f2)" d="M142 176Q102 194 63 178"/><path stroke="#96a1c4" d="M71 186.5 62 177.5 74 173"/></g></svg>
+    <div id="cards"></div>
+    <button id="pile" aria-label="Draw a card"></button>
+    <div id="stack"></div>
+    <div id="seats"></div>
+    <div id="fx"></div>
+  </div>
+  <div id="bar"><button id="leave" aria-label="Leave the table"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg></button><button id="eyes" hidden aria-label="Who is watching"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2.500 12Q12 1 21.500 12Q12 23 2.500 12Z"/><circle cx="12" cy="12" r="3.200"/></svg><b></b></button><button id="mute" aria-label="Sound"></button></div>
+  <div id="act" hidden><button class="pill hot" id="catch" hidden>Catch!</button><span id="say" aria-live="polite"></span><button class="pill" id="keep" hidden>Keep it</button><button class="pill hot" id="call" hidden>Ichi!</button></div>
+  <div id="talk" hidden><button id="feel" aria-label="Send an emote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.300 14.200Q12 18.200 15.700 14.200M9 9.300V10M15 9.300V10"/></svg></button><button id="write" aria-label="Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 4C17 4 21 7.200 21 11.500S17 19 12 19Q10.500 19 9.200 18.700L4.500 20.500 5.500 16.600Q3 14.500 3 11.500C3 7.200 7 4 12 4Z"/></svg><em hidden></em></button></div>
+  <div id="emotes" hidden></div>
+  <div id="pick" hidden></div>
+  <section class="sheet" id="home" hidden>
+    <svg class="logo" viewBox="0 33 100 30" aria-hidden="true"></svg>
+    <h1>ichi</h1>
+    <form id="nameform"><input id="name" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Your name" aria-label="Your name"><button class="go">Play</button></form>
+  </section>
+  <section class="sheet" id="lobby" hidden>
+    <svg class="logo" viewBox="0 33 100 30" aria-hidden="true"></svg>
+    <h1>ichi</h1>
+    <p id="next" hidden>A round is going on. You’re in the next one.</p>
+    <div id="chairs"></div>
+    <button class="go" id="start">Deal</button>
+    <p id="alone" hidden></p>
+    <button id="invite">Copy invite link</button>
+    <button class="plain" id="how">How to play</button>
+    <button id="heart" hidden aria-label="Support Ichi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20C5.500 15.500 3 12 3 8.700A4.700 4.700 0 0 1 12 6.700 4.700 4.700 0 0 1 21 8.700C21 12 18.500 15.500 12 20Z"/></svg></button>
+  </section>
+  <section class="sheet" id="over" hidden></section>
+  <section class="sheet" id="tip" hidden>
+    <h2>Enjoying Ichi?</h2>
+    <p>It’s free and stays free. If you’d like to chip in, there’s a tip jar.</p>
+    <button class="go" id="tipgo">Open the tip jar</button>
+    <button class="plain" id="tipno">Back</button>
+    <p id="credit">Animated emoji: Noto Emoji by Google, CC BY 4.0</p>
+  </section>
+  <section class="sheet" id="rules" hidden>
+    <h2>How to play</h2>
+    <p>Be the first one with no cards left. On your turn, play a card with the <b>same color</b> or the <b>same number or symbol</b> as the one on the pile. Nothing fits? Draw one, and play it if you can.</p>
+    <ul id="kinds">
+      <li data-card="b skip"><b>Skip</b>The next player misses a turn.</li>
+      <li data-card="g rev"><b>Reverse</b>Turns go the other way around. With two players, you go again.</li>
+      <li data-card="r +2"><b>+2</b>The next player takes 2 cards, or passes it on with a +2 or +4.</li>
+      <li data-card="w wild"><b>Wild</b>Fits on anything. You pick the color.</li>
+      <li data-card="w +4"><b>+4</b>Like a wild, and the next player takes 4. Only a +4 can pass it on.</li>
+    </ul>
+    <p>One card left? Tap <b>Ichi!</b> before somebody catches you, or you draw 2.</p>
+    <button class="go" id="gotit">Got it</button>
+  </section>
+  <div id="chat" hidden><div id="chatbox"><header><b>Chat</b><span id="chatturn"></span><button id="chatx" aria-label="Close chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg></button></header><ol id="lines"></ol><form id="chatform"><input id="text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="Message" aria-label="Message"><button aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11 12 5 18 11"/></svg></button></form></div></div>
+  <div id="toast" role="status" hidden></div>
+</main>
+<script type="module">/*JS*/</script>
+</body>
+</html>

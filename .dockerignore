@@ -1,0 +1,10 @@
+.git
+.github
+test
+docs
+dist
+node_modules
+.tools
+.env
+publish.env
+data

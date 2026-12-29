@@ -1,0 +1,1 @@
+{ "name": "ichi", "private": true, "license": "MIT", "description": "A color-and-number card game for Telegram groups", "type": "module", "scripts": { "test": "node build.js && node --test --test-force-exit test/*.test.js", "build": "node build.js", "start": "node server.js" } }

@@ -1,0 +1,18 @@
+services:
+  ichi:
+    build: .
+    container_name: ichi
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA: /data # tables are saved here while an update runs
+    ports:
+      - "8080:8080"
+    volumes:
+      - ichi:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  ichi:

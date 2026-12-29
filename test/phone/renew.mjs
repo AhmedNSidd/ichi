@@ -1,0 +1,12 @@
+import { chromium } from 'playwright'; import { serve } from '../../server.js'; import { createHmac } from 'node:crypto'; import { readFileSync } from 'node:fs';
+const page=readFileSync(new URL('../../dist/index.html',import.meta.url),'utf8'), page2=page.replace(/VERSION = '[0-9a-f]{12}'/,"VERSION = 'aaaaaaaaaaaa'").replace('<title>','<title>NEW ');
+let srv=await serve({port:0,token:'T',page}); const port=srv.port,b=await chromium.launch(),err=[],ok={};
+const h=(k,x)=>createHmac('sha256',k).update(x).digest(); const init=(id,n,st)=>{const q=new URLSearchParams({auth_date:Date.now()/1000|0,user:JSON.stringify({id,first_name:n}),...(st&&{start_param:st})});q.set('hash',h(h('WebAppData','T'),[...q].map(([k,v])=>`${k}=${v}`).sort().join('\n')).toString('hex'));return q.toString()};
+let loads={}; const open=async(id,n,st)=>{const p=await (await b.newContext({viewport:{width:390,height:715},hasTouch:true,isMobile:true})).newPage();loads[n]=0;p.on('load',()=>loads[n]++);p.on('pageerror',e=>err.push(n+' '+e.message));await p.goto(`http://127.0.0.1:${port}/#tgWebAppData=${encodeURIComponent(init(id,n,st))}&tgWebAppVersion=8.0&tgWebAppPlatform=android`);await p.waitForTimeout(900);return p};
+const see=p=>p.evaluate(()=>({title:document.title,chairs:document.querySelectorAll('.chair:not(.add)').length,line:document.getElementById('alone').textContent}));
+const A=await open(1,'Ahmed','gabcdefghj'),B=await open(2,'Mia','gabcdefghj'); ok.before=await see(A); await A.tap('#start'); await A.waitForTimeout(2500); await B.evaluate(()=>document.getElementById('write').click());
+srv.stop(); await new Promise(r=>setTimeout(r,300)); srv=await serve({port,token:'T',page:page2}); await A.waitForTimeout(8000);
+ok.A=await see(A); ok.B=await see(B); ok.tables=[...srv.rooms.keys()].join(); ok.seats=[...srv.rooms.values()].map(r=>r.seats.length).join(); ok.loads=loads; await A.tap('#start'); await A.waitForTimeout(2500); ok.cards=await B.locator('.card.mine').count();
+// a server that keeps handing out an old page must not make it reload for ever
+srv.stop(); await new Promise(r=>setTimeout(r,300)); srv=await serve({port,token:'T',page:page2.replace("VERSION = 'aaaaaaaaaaaa'","VERSION = 'bbbbbbbbbbbb'")}); await A.route('**/',r=>r.request().resourceType()==='document'?r.fulfill({body:page2,contentType:'text/html'}):r.continue()); const n=loads.Ahmed; await A.waitForTimeout(9000); ok.reloadsWithStalePage=loads.Ahmed-n;
+console.log(JSON.stringify(ok),err); await b.close(); process.exit();

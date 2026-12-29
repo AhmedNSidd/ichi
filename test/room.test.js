@@ -1,0 +1,250 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room, clean } from '../src/room.js';
+import { rng, think } from '../src/engine.js';
+import { serve } from '../server.js';
+import { createHmac } from 'node:crypto';
+import { person, reach, caption } from '../src/telegram.js';
+
+const K = (i) => 'k'.repeat(20) + i;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function sit(room, n) {
+  return Array.from({ length: n }, (_, i) => {
+    const me = { key: K(i), got: [] };
+    room.join(me.key, 'P' + i);
+    me.off = room.open(me.key, { send: (m) => me.got.push(structuredClone(m)) });
+    return me;
+  });
+}
+
+test('nobody is ever sent somebody else\'s cards', () => {
+  const room = new Room('x', { rand: rng(3), k: 1 }), ps = sit(room, 4);
+  room.deal(ps[0].key);
+  for (let i = 0; i < 400 && room.phase === 'playing'; i++) {
+    const p = room.s.turn;
+    room.move(ps[p].key, think(room.s, p, room.rand));
+    ps.forEach((me, j) => {
+      const m = me.got.at(-1), msg = me.got.findLast((x) => x.t === 'ev');
+      assert.ok(m);
+      msg.view.players.slice(1).forEach((x) => assert.ok(x.hand.every((c) => c === 0)));
+      assert.deepEqual(msg.view.players[0].hand, room.s.players[j].hand);
+      msg.ev.filter((e) => e.t === 'draw' && e.p !== 0).forEach((e) => assert.ok(e.cards.every((c) => c === 0)));
+      assert.equal(msg.view.draw, undefined); assert.equal(msg.view.discard.length, 1);
+      if (msg.view.drawn !== null) assert.equal(msg.view.turn, 0);
+    });
+  }
+  assert.equal(room.phase, 'over');
+  room.close();
+});
+
+test('the last card can be caught for two seconds, also after the next player moved', async () => {
+  const room = new Room('x', { rand: rng(5), k: 0.05 }), ps = sit(room, 3);
+  room.deal(ps[0].key); room.showing = 0;
+  const C = (id, c, v) => ({ id: 900 + id, c, v }), s = room.s;
+  s.turn = 0; s.color = 'r'; s.discard = [C(0, 'r', '5')];
+  s.players[0].hand = [C(1, 'r', '1'), C(2, 'g', '7')]; s.players[1].hand = [C(3, 'r', '2'), C(4, 'b', '1'), C(5, 'b', '2')];
+  room.move(ps[0].key, { t: 'play', card: 901 }); room.move(ps[1].key, { t: 'play', card: 903 });
+  assert.equal(s.open, 0);
+  room.move(ps[2].key, { t: 'catch' });
+  assert.equal(s.players[0].hand.length, 3); assert.equal(s.open, null);
+  s.turn = 0; s.color = 'r'; s.players[0].hand = [C(6, 'r', '1'), C(7, 'g', '7')]; s.players[1].hand = [C(8, 'r', '2'), C(9, 'b', '1'), C(10, 'b', '2')];
+  room.move(ps[0].key, { t: 'play', card: 906 }); room.move(ps[1].key, { t: 'play', card: 908 });
+  await sleep(260);
+  assert.equal(s.open, null); assert.throws(() => room.move(ps[2].key, { t: 'catch' }));
+  room.close();
+});
+
+test('someone who leaves is out of the round, and can come back to watch', () => {
+  const room = new Room('x', { rand: rng(8), k: 0.01 }), ps = sit(room, 3);
+  room.deal(ps[0].key); const s = room.s, all = () => s.players.reduce((n, p) => n + p.hand.length, s.draw.length + s.discard.length), n = all();
+  s.turn = 1; s.pending = 4; room.leave(ps[1].key);
+  assert.equal(s.players[1].hand.length, 0); assert.equal(all(), n); assert.equal(s.turn, 2); assert.equal(s.pending, 0); assert.equal(room.phase, 'playing');
+  s.color = 'r'; s.players[2].hand = [{ id: 900, c: 'r', v: '1' }, { id: 901, c: 'r', v: '2' }, { id: 902, c: 'r', v: '3' }]; room.move(ps[2].key, { t: 'play', card: 900 }); assert.equal(s.turn, 0);
+  room.join(ps[1].key, 'P1'); const got = []; room.open(ps[1].key, { send: (m) => got.push(m) });
+  assert.equal(room.seats.length, 3); assert.equal(got[0].view.watch, true); assert.equal(got[0].view.guest, false); assert.equal(got[0].seats[1].watch, true);
+  room.leave(ps[2].key); assert.equal(room.phase, 'over'); assert.equal(room.last.name, 'P0'); room.close(); // one left: that one wins
+});
+
+test('a round with only computers left is over', () => {
+  const room = new Room('x', { rand: rng(8), k: 0.01 }), ps = sit(room, 1); room.bot(true); room.bot(true); room.deal(ps[0].key);
+  const got = [], key = 'w'.repeat(24); room.join(key, 'W'); room.open(key, { send: (m) => got.push(m) });
+  room.leave(ps[0].key); assert.equal(room.phase, 'lobby'); assert.equal(got.at(-1).phase, 'lobby'); room.deal(key); assert.equal(room.phase, 'playing'); room.close();
+});
+
+test('who does not answer misses one turn, and the next time is out of the round', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 3); room.deal(ps[0].key); const s = room.s;
+  const quiet = () => { s.turn = 1; s.pending = 0; s.drawn = null; s.open = null; s.color = 'r'; s.players[1].hand = [{ id: 910, c: 'b', v: '8' }, { id: 911, c: 'y', v: '7' }, { id: 912, c: 'g', v: '6' }]; s.discard.push({ id: 913, c: 'r', v: '1' }); room.showing = room.since = room.began = Date.now(); room.schedule(); };
+  quiet(); await sleep(80); assert.equal(s.turn, 1, 'still time to think'); await sleep(75); assert.equal(s.players[1].gone, undefined); assert.notEqual(s.turn, 1); assert.ok(room.table[1].missed);
+  quiet(); await sleep(75); assert.equal(s.players[1].gone, 'away'); assert.equal(room.phase, 'playing'); assert.notEqual(s.turn, 1);
+  room.close();
+});
+
+test('one move of your own and you are back in', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 3); room.deal(ps[0].key); const s = room.s;
+  room.table[1].missed = 1; s.turn = 1; s.pending = 0; s.drawn = null; room.move(ps[1].key, { t: 'draw' }); assert.equal(room.table[1].missed, 0); room.close();
+});
+
+test('alone against computers nobody is thrown out', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.002 }), ps = sit(room, 1); room.bot(true); room.deal(ps[0].key); room.table[0].missed = 1; room.s.turn = 0; room.showing = room.since = room.began = Date.now(); room.schedule();
+  await sleep(60); assert.equal(room.s?.players[0].gone, undefined); room.close();
+});
+
+test('against computers only there is no clock, until somebody else is waiting', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.002 }), ps = sit(room, 1), got = []; room.open(ps[0].key, { send: (m) => got.push(m) }); room.bot(true); room.deal(ps[0].key); const s = room.s;
+  const mine = () => { s.turn = 0; s.pending = 0; s.drawn = null; s.open = null; room.showing = room.since = room.began = Date.now(); room.schedule(); };
+  mine(); const n = room.seq; await sleep(150); assert.equal(s.turn, 0); assert.equal(room.seq, n); assert.equal(room.view(room.table[0]).left, Infinity);
+  const key = 'w'.repeat(24); room.join(key, 'W'); const off = room.open(key, { send() {} }); assert.ok(got.at(-1).view === undefined || got.at(-1).view.left > 0); assert.ok(room.view(room.table[0]).left <= 60);
+  off(); assert.equal(room.view(room.table[0]).left, Infinity); await sleep(100); assert.equal(s.turn, 0);
+  room.open(key, { send() {} }); await sleep(120); assert.ok(room.phase !== 'playing' || room.table[0].missed); room.close();
+});
+
+test('moves, chat and emotes are checked', () => {
+  const room = new Room('x', { rand: rng(1) }), [a, b] = sit(room, 2);
+  assert.throws(() => room.move(a.key, { t: 'draw' })); room.deal(a.key);
+  const other = room.s.turn === 0 ? b : a;
+  assert.throws(() => room.move(other.key, { t: 'draw' })); assert.throws(() => room.move('nobody', { t: 'draw' })); assert.throws(() => room.deal(a.key));
+  room.say(a.key, '  hi \n there '); assert.equal(room.chat[0].text, 'hi there'); assert.throws(() => room.say(a.key, '   '));
+  for (let i = 0; i < 5; i++) room.say(a.key, 'x'); assert.throws(() => room.say(a.key, 'x'), /too fast/);
+  room.emote(b.key, '😂'); assert.throws(() => room.emote(b.key, '😂'), /too fast/); assert.throws(() => room.emote(a.key, '<b>'));
+  assert.equal(b.got.at(-1).e, '😂'); assert.equal(clean('a\u202eb', 9), 'a b');
+  assert.throws(() => { for (let i = 2; i < 9; i++) room.join(K(i), 'n'); }, /full/);
+  room.close();
+});
+
+test('the server: seven people play whole rounds over HTTP', async () => {
+  const srv = await serve({ port: 0, k: 0.002, page: 'page' }), base = `http://127.0.0.1:${srv.port}/`;
+  const post = (p, b) => fetch(base + 'api/' + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  const { code } = await post('new', {});
+  assert.equal((await fetch(base + `api/${code}/live?key=${K(1)}`)).status, 403);
+  assert.equal((await post(code + '/constructor', { key: K(1) })).status, 404);
+  assert.equal((await post(code + '/chat', { key: K(1), text: 'x'.repeat(3000) })).status, 400);
+  let overs = 0;
+  const stop = new AbortController();
+  const people = await Promise.all(Array.from({ length: 7 }, async (_, i) => {
+    await post(code + '/join', { key: K(i), name: 'P' + i });
+    const r = await fetch(base + `api/${code}/live?key=${K(i)}`, { signal: stop.signal });
+    (async () => {
+      let buf = ''; const dec = new TextDecoder();
+      for await (const c of r.body) {
+        buf += dec.decode(c, { stream: true }); let at;
+        while ((at = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, at); buf = buf.slice(at + 2); if (!line.startsWith('data:')) continue;
+          const m = JSON.parse(line.slice(5)); if (!m.view) continue;
+          if (m.view.winner !== null) { overs += m.view.winner === 0; continue; }
+          if (m.view.turn === 0) post(code + '/move', { key: K(i), a: think({ ...m.view }, 0) });
+        }
+      }
+    })().catch(() => {});
+  }));
+  assert.equal(people.length, 7);
+  for (let round = 1; round <= 3; round++) {
+    for (let i = 0; i < (round === 1 ? 1 : 7); i++) assert.equal((await post(code + '/deal', { key: K(i) })).ok, true);
+    for (let i = 0; i < 400 && overs < round; i++) await sleep(25);
+    assert.equal(overs, round);
+  }
+  stop.abort(); srv.stop();
+});
+
+test('one address cannot open endless tables', async () => {
+  const srv = await serve({ port: 0, page: 'page' }), open = (ip) => fetch(`http://127.0.0.1:${srv.port}/api/new`, { method: 'POST', headers: { 'x-real-ip': ip } }).then((r) => r.status);
+  for (let i = 0; i < 20; i++) assert.equal(await open('1.1.1.1'), 200);
+  assert.equal(await open('1.1.1.1'), 429); assert.equal(await open('2.2.2.2'), 200);
+  srv.stop();
+});
+
+const sign = (user, token, at = Date.now() / 1000 | 0) => {
+  const q = new URLSearchParams({ auth_date: at, query_id: 'a', user: JSON.stringify(user) }), h = (k, x) => createHmac('sha256', k).update(x).digest();
+  q.set('hash', h(h('WebAppData', token), [...q].map(([k, v]) => `${k}=${v}`).sort().join('\n')).toString('hex'));
+  return q.toString();
+};
+test('only people signed by Telegram get in as themselves', async () => {
+  const u = { id: 7, first_name: 'Kenji', photo_url: 'https://t.me/i/userpic/320/abc.svg' }, good = sign(u, 'T');
+  assert.equal(person(good, 'T').name, 'Kenji'); assert.equal(person(good, 'T').key, person(sign(u, 'T'), 'T').key); assert.ok(person(good, 'T').pic);
+  assert.throws(() => person(good.replace('Kenji', 'Ahmed'), 'T')); assert.throws(() => person(good, 'X')); assert.throws(() => person('', 'T')); assert.throws(() => person(sign(u, 'T', 1000), 'T'));
+  assert.equal(person(sign({ ...u, photo_url: 'https://evil.example/x' }, 'T'), 'T').pic, null);
+  const srv = await serve({ port: 0, page: 'page', token: 'T' }), post = (p, b) => fetch(`http://127.0.0.1:${srv.port}/api/${p}`, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  assert.equal((await post('gabcdefghj/join', { key: K(1), name: 'x' })).status, 404); // a web guest cannot make chat tables
+  const r = await post('gabcdefghj/join', { init: good }); assert.equal(r.status, 200); assert.equal(r.key, person(good, 'T').key);
+  assert.equal(srv.rooms.get('gabcdefghj').seats[0].name, 'Kenji');
+  await post('gabcdefghj/join', { key: K(1), name: 'x', pic: 'https://evil.example/x' }); assert.equal(srv.rooms.get('gabcdefghj').seats[1].pic, null);
+  assert.equal((await post('gabcdefghk/join', { init: good + '0' })).status, 400); assert.equal(srv.rooms.size, 1);
+  srv.stop();
+});
+
+test('a rematch waits for everybody, but not forever, and not for people who left', async () => {
+  const room = new Room('x', { rand: rng(4), k: 0.004 }), ps = sit(room, 4), end = () => { room.close(); room.phase = 'over'; room.table.forEach((x) => { x.out = false; }); };
+  room.deal(ps[0].key); end();
+  room.deal(ps[0].key); room.deal(ps[1].key); room.deal(ps[2].key); assert.equal(room.phase, 'over');
+  assert.deepEqual(ps[3].got.at(-1).seats.map((x) => x.ready), [true, true, true, false]);
+  room.deal(ps[3].key); assert.equal(room.phase, 'playing'); assert.equal(room.table.length, 4); end();
+  room.deal(ps[0].key); room.deal(ps[1].key); room.deal(ps[2].key); room.leave(ps[3].key); // the last one leaves instead
+  assert.equal(room.phase, 'playing'); assert.equal(room.table.length, 3); end();
+  room.deal(ps[0].key); room.deal(ps[1].key); await sleep(170); // the third is asleep
+  assert.equal(room.phase, 'playing'); assert.equal(room.table.length, 2); assert.equal(ps[2].got.at(-1).seated, false); end();
+  room.deal(ps[0].key); await sleep(170); // nobody else wants to
+  assert.equal(room.phase, 'over'); assert.deepEqual(room.seats.filter((x) => x.ready).map((x) => x.key), [ps[0].key]); // still willing
+  room.close();
+});
+
+test('the bot tries again only when nothing was sent', async () => {
+  const flaky = (code, bad) => { let n = 0; const f = async () => { if (n++ < bad) throw Object.assign(new TypeError('fetch failed'), { cause: { code } }); return n; }; f.n = () => n; return f; };
+  assert.equal(await reach('', {}, 3, flaky('ETIMEDOUT', 2)), 3); await assert.rejects(reach('', {}, 3, flaky('ETIMEDOUT', 3)));
+  const cut = flaky('ECONNRESET', 1); await assert.rejects(reach('', {}, 3, cut)); assert.equal(cut.n(), 1);
+});
+
+test('Play brings you back to the table you are sitting at', async () => {
+  const srv = await serve({ port: 0, page: 'page', token: 'T' }), post = (p, b) => fetch(`http://127.0.0.1:${srv.port}/api/${p}`, { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+  const init = sign({ id: 9, first_name: 'Lea' }, 'T'), a = await post('new', { init }); assert.match(a.code, /^g/);
+  await post(a.code + '/join', { init }); assert.equal((await post('new', { init })).code, a.code);
+  assert.notEqual((await post('new', { init: sign({ id: 10, first_name: 'Sam' }, 'T') })).code, a.code);
+  assert.match((await post('new', { init: init + '0' })).error, /sign in/);
+  await post(a.code + '/leave', { key: person(init, 'T').key }); assert.notEqual((await post('new', { init })).code, a.code);
+  const w = await post('new', { key: K(3) }); await post(w.code + '/join', { key: K(3), name: 'W' }); assert.equal((await post('new', { key: K(3) })).code, w.code);
+  srv.stop();
+});
+
+test('the message in the chat tells what is going on at the table', () => {
+  const room = new Room('gabcdefghj', { rand: rng(2) }), seen = []; room.onchange = (r) => seen.push(caption('Zoë <3', r));
+  assert.deepEqual(caption('Zoë <3', null), { text: '<b>Zoë &lt;3 started a game of Ichi!</b>\nWho’s in?', button: 'Join the table' });
+  const ps = sit(room, 2); assert.match(seen.at(-1).text, /At the table: <b>P0<\/b>, <b>P1<\/b>/);
+  room.deal(ps[0].key); assert.match(seen.at(-1).text, /is on!<\/b>\n<b>P0<\/b>, <b>P1<\/b>/); assert.equal(seen.at(-1).button, 'Join the next round');
+  const s = room.s, w = s.turn; s.color = 'r'; s.pending = 0; s.players[w].hand = [{ id: 900, c: 'r', v: '1' }]; room.move(ps[w].key, { t: 'play', card: 900 });
+  assert.match(seen.at(-1).text, new RegExp(`🏆 <b>P${w}</b> won the game!\\n\\n<b>Scoreboard</b>\\n1. P${w} – <b>1</b> win\\n2. P${1 - w} – <b>0</b> wins`));
+  ps.forEach((p) => p.off()); assert.match(caption('x', room).text, /won the game!/); room.close();
+});
+
+test('whoever pressed Rematch stays ready until somebody else does', async () => {
+  const room = new Room('t', { k: 0.004, rand: rng(3) }), ps = sit(room, 2); room.deal(ps[0].key);
+  const s = room.s, w = s.turn; s.color = 'r'; s.pending = 0; s.players[w].hand = [{ id: 900, c: 'r', v: '1' }]; room.move(ps[w].key, { t: 'play', card: 900 });
+  room.deal(ps[0].key); await new Promise((r) => setTimeout(r, 200));
+  assert.equal(room.phase, 'over'); assert.equal(room.seat(ps[0].key).ready, true); assert.equal(room.who(room.seat(ps[0].key)).starts, null);
+  room.deal(ps[1].key); assert.equal(room.phase, 'playing'); room.close();
+});
+
+test('whoever comes during a round can watch it, without seeing any cards, and plays the next one', () => {
+  const room = new Room('w', { rand: rng(6) }), ps = sit(room, 2); room.deal(ps[0].key);
+  const got = [], key = 'k'.repeat(24); room.join(key, 'Late'); const off = room.open(key, { send: (m) => got.push(m) });
+  const v = got[0].view, s = room.s; assert.equal(v.watch, true); assert.equal(got[0].seated, false);
+  assert.deepEqual(v.players.map((p) => p.name), ['Late', 'P0', 'P1']); assert.equal(v.turn, s.turn + 1); assert.deepEqual(v.players[0].hand, []);
+  s.drawn = null; s.pending = 0; s.color = 'r'; s.players[s.turn].hand = [{ id: 901, c: 'b', v: '1' }, { id: 902, c: 'g', v: '1' }, { id: 903, c: 'y', v: '3' }]; s.discard.push({ id: 904, c: 'r', v: '9' });
+  const w = s.turn; room.move(ps[w].key, { t: 'draw' });
+  const ev = got.filter((m) => m.t === 'ev').at(-1); assert.equal(ev.ev[0].p, w + 1); assert.deepEqual(ev.ev[0].cards, [0]); assert.equal(ev.view.drawn, null);
+  assert.ok(got.every((m) => !m.view || m.view.players.every((p) => p.hand.every((c) => c === 0))), 'no hand is ever sent to somebody who watches');
+  assert.throws(() => room.move(key, { t: 'draw' }), /no round/); assert.throws(() => room.move(key, { t: 'catch' }), /no round/);
+  s.turn = w; s.drawn = null; s.color = 'r'; s.players[w].hand = [{ id: 905, c: 'r', v: '2' }]; room.move(ps[w].key, { t: 'play', card: 905 });
+  assert.equal(got.filter((m) => m.t === 'ev').at(-1).view.winner, w + 1);
+  room.deal(ps[0].key); room.deal(ps[1].key); assert.equal(room.phase, 'over'); room.deal(key); assert.equal(room.phase, 'playing'); assert.equal(room.table.length, 3);
+  const mine = got.filter((m) => m.t === 'deal').at(-1).view; assert.equal(mine.watch, false); assert.equal(mine.players[0].hand.length, 7); assert.ok(mine.players[0].hand[0].id >= 0);
+  off(); room.close();
+});
+
+test('after an update the message in the group is still kept up to date', async () => {
+  const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [];
+  globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: 7 } }) }; };
+  try {
+    const one = startBot({ token: 't', page: 'https://x/', log() {} }); news = [{ update_id: 1, message: { text: '/play', chat: { id: -5, type: 'group' }, from: { first_name: 'Ann' } } }]; await sleep(120);
+    const code = calls.find((c) => c[0] === 'sendMessage')[1].reply_markup.inline_keyboard[0][0].url.split('=')[1], saved = JSON.parse(JSON.stringify(one.save())); await one.stop(); calls.length = 0;
+    const room = new Room(code, { k: 0.01 }), rooms = new Map([[code, room]]), two = startBot({ token: 't', page: 'https://x/', saved, rooms, log() {} }); room.onchange = two.changed;
+    await sleep(60); sit(room, 2); await sleep(1500); const edit = calls.find((c) => c[0] === 'editMessageText'); assert.equal(edit[1].message_id, 7); assert.equal(edit[1].chat_id, -5); assert.match(edit[1].text, /At the table/); room.close(); await two.stop();
+  } finally { globalThis.fetch = real; }
+});

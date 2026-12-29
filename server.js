@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { Room, MAX, SHAPE } from './src/room.js';
+import { keep, show } from './src/numbers.js';
 import { person, startBot, chatTable, CHAT_TABLE } from './src/telegram.js';
 
 const ABC = 'abcdefghjkmnpqrstuvwxyz23456789', MAXROOMS = 200;
@@ -19,13 +20,13 @@ const store = (dir) => dir && ({
   },
 });
 
-export function serve({ donate = '', saved = [], port = 8080, k = 1, token = '', icon = '', banner = '', page = readFileSync(new URL('./dist/index.html', import.meta.url)) } = {}) {
+export function serve({ onround = null, donate = '', saved = [], port = 8080, k = 1, token = '', icon = '', banner = '', page = readFileSync(new URL('./dist/index.html', import.meta.url)) } = {}) {
   let bot = null; page = String(page).replace('/*DONATE*/', () => donate);
   const faces = new Map(readdirSync(new URL('./emotes/', import.meta.url)).map((f) => [`/e/${f}`, readFileSync(new URL(`./emotes/${f}`, import.meta.url))]));
   const version = /VERSION = '([0-9a-f]{12})'/.exec(page)?.[1];
-  const open = (c) => { const r = new Room(c, { k }); r.onchange = (x) => bot?.changed(x); rooms.set(c, r); };
+  const open = (c) => { const r = new Room(c, { k }); r.onround = onround; r.onchange = (x) => bot?.changed(x); rooms.set(c, r); };
   const rooms = new Map(), made = new Map(); // made: how many tables each address opened lately
-  for (const d of saved) try { const r = Room.load(d, { k }); r.onchange = (x) => bot?.changed(x); rooms.set(r.code, r); } catch (e) { console.log('table lost:', e.message); }
+  for (const d of saved) try { const r = Room.load(d, { k }); r.onround = onround; r.onchange = (x) => bot?.changed(x); rooms.set(r.code, r); } catch (e) { console.log('table lost:', e.message); }
   const mayOpen = (req) => { const ip = req.headers['x-real-ip'] || req.socket.remoteAddress, n = (made.get(ip) || 0) + 1; made.set(ip, n); return n <= 20; };
   const forget = setInterval(() => made.clear(), 600000); forget.unref();
   const say = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'self' https://web.telegram.org" }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
@@ -98,8 +99,12 @@ export function serve({ donate = '', saved = [], port = 8080, k = 1, token = '',
 if (process.argv[1] === import.meta.filename) {
   const donate = /^https:\/\/[\w./?=&%-]+$/.test(process.env.DONATE_URL || '') ? process.env.DONATE_URL : '';
   const disk = store(process.env.DATA), old = disk?.take();
-  const s = await serve({ donate, saved: old?.tables, port: +process.env.PORT || 8080, token: process.env.BOT_TOKEN, icon: readFileSync(new URL('./icon.png', import.meta.url)), banner: readFileSync(new URL('./banner.jpg', import.meta.url)) });
-  const bot = process.env.BOT_TOKEN ? startBot({ token: process.env.BOT_TOKEN, page: process.env.PAGE, donate, saved: old?.posts, rooms: s.rooms }) : null; s.use(bot);
+  // Numbers for whoever runs the game: only with a folder and a port of their own.
+  const file = process.env.DATA && +process.env.NUMBERS_PORT ? process.env.DATA + '/rounds.jsonl' : null;
+  let bot = null;
+  const s = await serve({ onround: file && keep(file, (code) => bot?.where(code) ?? ''), donate, saved: old?.tables, port: +process.env.PORT || 8080, token: process.env.BOT_TOKEN, icon: readFileSync(new URL('./icon.png', import.meta.url)), banner: readFileSync(new URL('./banner.jpg', import.meta.url)) });
+  bot = process.env.BOT_TOKEN ? startBot({ token: process.env.BOT_TOKEN, page: process.env.PAGE, donate, saved: old?.posts, rooms: s.rooms }) : null; s.use(bot);
+  if (file) show(file, +process.env.NUMBERS_PORT).catch((e) => console.log('numbers:', e.message));
   console.log('Ichi on port', s.port, old ? `with ${s.rooms.size} tables from before` : '');
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => {
     try { if (disk) { disk.put({ tables: [...s.rooms.values()].map((r) => r.save()), posts: bot?.save() }); process.exit(0); } } catch (e) { console.log('not saved:', e.message); }

@@ -186,10 +186,11 @@ test('a rematch waits for everybody, but not forever, and not for people who lef
   room.close();
 });
 
-test('the bot tries again only when nothing was sent', async () => {
+test('the bot tries again when the line to Telegram breaks', async () => {
   const flaky = (code, bad) => { let n = 0; const f = async () => { if (n++ < bad) throw Object.assign(new TypeError('fetch failed'), { cause: { code } }); return n; }; f.n = () => n; return f; };
   assert.equal(await reach('', {}, 3, flaky('ETIMEDOUT', 2)), 3); await assert.rejects(reach('', {}, 3, flaky('ETIMEDOUT', 3)));
-  const cut = flaky('ECONNRESET', 1); await assert.rejects(reach('', {}, 3, cut)); assert.equal(cut.n(), 1);
+  for (const cut of ['ECONNRESET', 'UND_ERR_SOCKET']) assert.equal(await reach('', {}, 3, flaky(cut, 1)), 2); // closed by the other side
+  const odd = flaky('CERT_HAS_EXPIRED', 1); await assert.rejects(reach('', {}, 3, odd), /CERT_HAS_EXPIRED/); assert.equal(odd.n(), 1); // trying again would not help
 });
 
 test('Play brings you back to the table you are sitting at', async () => {
@@ -245,6 +246,7 @@ test('after an update the message in the group is still kept up to date', async 
     const one = startBot({ token: 't', page: 'https://x/', log() {} }); news = [{ update_id: 1, message: { text: '/play', chat: { id: -5, type: 'group' }, from: { first_name: 'Ann' } } }]; await sleep(120);
     const code = calls.find((c) => c[0] === 'sendMessage')[1].reply_markup.inline_keyboard[0][0].url.split('=')[1], saved = JSON.parse(JSON.stringify(one.save())); await one.stop(); calls.length = 0;
     const room = new Room(code, { k: 0.01 }), rooms = new Map([[code, room]]), two = startBot({ token: 't', page: 'https://x/', saved, rooms, log() {} }); room.onchange = two.changed;
+    assert.match(two.where(code), /^[0-9a-f]{12}$/); assert.equal(two.where(code), one.where(code)); assert.equal(two.where('gnowhere22'), ''); // groups are told apart, also after an update, but not named
     await sleep(60); sit(room, 2); await sleep(1500); const edit = calls.find((c) => c[0] === 'editMessageText'); assert.equal(edit[1].message_id, 7); assert.equal(edit[1].chat_id, -5); assert.match(edit[1].text, /At the table/); room.close(); await two.stop();
   } finally { globalThis.fetch = real; }
 });

@@ -165,6 +165,7 @@ export class Room {
     if (s.winner !== null) {
       this.phase = 'over'; this.stopOpen(); clearTimeout(this.turnT);
       this.last = this.table[s.winner]; this.last.wins++;
+      this.onround?.(this.code, this.table.filter((x) => !x.bot)); // for whoever counts rounds (src/numbers.js)
       this.show(ev);
       this.seats = this.seats.filter((x) => !x.out); this.roster();
       return;

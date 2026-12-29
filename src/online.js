@@ -55,7 +55,7 @@ function door(code) {
 function table(code) {
   let who = { seats: [] }, seq = -1, view = null, ends = 0, unread = 0, waiting = false, lost = false;
   const pidOf = (id) => (s ? s.players.findIndex((p) => p.id === id) : -1);
-  const take = (v) => { view = v; ends = v.left === null ? Infinity : performance.now() + v.left; v.players[0].name = 'You'; };
+  const take = (v) => { view = v; ends = v.left === null ? Infinity : performance.now() + v.left; v.players[0].real = v.players[0].name; v.players[0].name = 'You'; };
   const send = (what, body) => post(`${code}/${what}`, body);
 
   let live = null, heard = 0, ended = false;

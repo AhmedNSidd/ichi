@@ -20,10 +20,14 @@ export function person(init, token, now = Date.now()) {
 
 const ABOUT = 'Match the color or the number, hit your friends with a +4, and don’t forget to call “Ichi!” on your last card.';
 
-// Now and then a connection does not come about. Then nothing was sent yet, so trying again is safe.
-const NOLINE = ['ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'];
+// Now and then a connection does not come about, or a kept one was closed by the other side. Then we try again:
+// at worst Telegram gets the same thing twice, which is better than a player who gets no answer.
+const NOLINE = ['ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'];
 export async function reach(url, o, tries = 3, get = fetch) {
-  for (;;) try { return await get(url, o); } catch (e) { if (--tries < 1 || !NOLINE.includes(e.cause?.code)) throw e; await new Promise((r) => setTimeout(r, 200)); }
+  for (;;) try { return await get(url, o); } catch (e) {
+    if (--tries < 1 || !NOLINE.includes(e.cause?.code)) { if (e.cause?.code) e.message += ` (${e.cause.code})`; throw e; }
+    await new Promise((r) => setTimeout(r, 200));
+  }
 }
 
 const html = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -49,6 +53,8 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   // A message in a chat that belongs to a table. It is kept up to date: who sits there, who plays, who won.
   const posts = new Map(); // table -> { by, refs: where the message was sent, shown: its text }
   for (const [code, p] of saved) posts.set(code, { ...p, room: rooms.get(code) || null });
+  // A code for the group a table was sent to, so that groups can be counted without knowing them. '' when it was opened anywhere else.
+  const where = (code) => { const c = posts.get(code)?.refs.find((r) => r.chat_id)?.chat_id; return c ? mac(token, 'group ' + c).toString('hex').slice(0, 12) : ''; };
   const save = () => [...posts].map(([code, { by, refs, shown }]) => [code, { by, refs, shown }]);
   const post = (code, by) => { if (!posts.has(code)) { if (posts.size > 500) posts.delete(posts.keys().next().value); posts.set(code, { by, refs: [], room: null }); } return posts.get(code); };
   const look = (code) => {
@@ -106,5 +112,5 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   })();
   // Before a restart: tables only live in memory, so no message may keep saying that a round is going on.
   async function stop() { on = false; await Promise.all([...posts.keys()].map((c) => { const p = posts.get(c); clearTimeout(p.t); if (p.room?.phase !== 'over') p.room = null; return refresh(c); })); }
-  return { changed, closed, stop, save };
+  return { changed, closed, stop, save, where };
 }

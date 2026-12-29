@@ -49,6 +49,7 @@ Fill in `.env` and start it again.
 | `BOT_TOKEN` | From @BotFather. Without it, Ichi is a game in the browser |
 | `PAGE` | Your public address, with a slash at the end |
 | `DONATE_URL` | Optional tip link: a small heart on the start screen and `/donate` in the private chat |
+| `NUMBERS_PORT` | Optional: count players, rounds and groups, and show them on a page on this port. Keep that port private |
 
 If your web server passes visitors on to Ichi, let it set the `X-Real-IP` header. Ichi uses it to limit how many tables one address can open.
 
@@ -57,6 +58,8 @@ To update: `git pull && docker compose up -d --build`. Rounds go on where they w
 ## Privacy
 
 Ichi uses your Telegram first name and picture to show who sits at the table. Tables, chat and wins live in memory and are gone when everybody has left. During an update they are saved to a file for a minute.
+
+Whoever runs Ichi can count what is played (`NUMBERS_PORT`, off unless set). @playichibot does: for every finished round it keeps the time and a code for each player and for the group. The codes only serve to count everybody once. Nobody is named.
 
 ## How it works
 
@@ -69,6 +72,7 @@ No libraries, no database, no framework. The page is one HTML file, and the serv
 | `server.js` | Moves come in as POST, news goes out as server-sent events |
 | `src/telegram.js` | Sign-in through Telegram, and the bot |
 | `src/table.js`, `src/online.js` | The table on your screen, its animations, start screen and chat |
+| `src/numbers.js` | Optional: how much is played |
 | `src/art.js`, `src/sound.js` | Cards and sounds, all made in code |
 
 The server decides everything. A phone only gets its own cards, and the number of cards of the others.

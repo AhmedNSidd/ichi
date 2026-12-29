@@ -14,6 +14,8 @@ let hands = [], heap = [], stock = [], seats = [], lift = -1, drag = null, picki
 
 // ---------- cards on the table ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The same between two steps of a show. If the table was put up anew meanwhile, the rest of the old show must not touch it.
+const still = async (ms) => { const mine = gen; await sleep(ms); if (mine !== gen) throw still; };
 const tf = (p) => `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0) rotate(${(p.r || 0).toFixed(2)}deg) scale(${p.s ?? 1})`;
 const OUT = 'cubic-bezier(.2,.8,.25,1)', SPRING = OUT;
 
@@ -155,7 +157,7 @@ function spark(node, p, frames, opt) {
   return a;
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const face = (p) => esc([...p.name][0]) + (p.pic ? `<img src="${esc(p.pic)}" alt="" draggable="false" onerror="this.remove()">` : '');
+const face = (p) => esc([...(p.real || p.name)][0]) + (p.pic ? `<img src="${esc(p.pic)}" alt="" draggable="false" onerror="this.remove()">` : '');
 const nice = (t) => `<bdi>${esc(t)}</bdi>`; // Arabic or Hebrew names must not turn the rest of the line around
 const node = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const over = (pid) => { const p = seatPos(pid); return pid === ME ? { x: p.x, y: p.y - H * 0.95 - 46 } : { x: Math.min(vw - 74, Math.max(74, p.x)), y: p.y + 62 }; };
@@ -181,16 +183,16 @@ const SHOW = {
     put(el, { x: d.x + el.off.x, y: d.y + el.off.y, r: Math.random() * 7 - 3.5, s: 1, z: 58 }, { dur: p === ME ? 270 : 400, hop: p === ME ? 6 : 10 });
     p === ME ? layHand() : layRival(p);
     counts();
-    await sleep(p === ME ? 205 : 320);
+    await still(p === ME ? 205 : 320);
     heap.push(el); heap.forEach((e, i) => { e.style.zIndex = 20 + i; });
     while (heap.length > 5) heap.shift().remove();
     sfx.play('slap'); sfx.buzz(big ? 25 : 10);
     if (card.c === 'w') { el.querySelector('.front').innerHTML = front(card, color); sfx.play('color'); }
-    await sleep(big ? 160 : 90);
+    await still(big ? 160 : 90);
   },
-  async stack() { stackBadge(); sfx.play('stack'); await sleep(260); },
-  async reverse() { ring(); sfx.play('reverse'); await sleep(380); },
-  async skip({ p }) { sfx.play('skip'); say(p, 'Skipped'); await sleep(420); },
+  async stack() { stackBadge(); sfx.play('stack'); await still(260); },
+  async reverse() { ring(); sfx.play('reverse'); await still(380); },
+  async skip({ p }) { sfx.play('skip'); say(p, 'Skipped'); await still(420); },
   async draw({ p, cards: got, why }) {
     const a = pilePos(), many = got.length > 1;
     if (why === 'penalty') stackBadge();
@@ -199,13 +201,13 @@ const SHOW = {
       put(el, { ...(p === ME && taken ? taken : { x: a.x - 3.6, y: a.y - 6.6 }), r: 0, s: 1, z: 57 }); el.getBoundingClientRect(); taken = null;
       hands[p].push(el); sfx.play('draw'); if (p === ME) sfx.buzz(8);
       if (p === ME) layHand(360, OUT); else { layRival(p, 360); }
-      counts(); await sleep(many ? 105 : 190);
+      counts(); await still(many ? 105 : 190);
     }
-    if (many) { if (p === ME) { sfx.buzz([20, 40, 20]); } await sleep(260); }
+    if (many) { if (p === ME) { sfx.buzz([20, 40, 20]); } await still(260); }
   },
-  async shuffle() { sfx.play('shuffle'); while (heap.length > 1) heap.shift().remove(); stock.forEach((el, i) => el.firstChild.animate([{ transform: 'none' }, { transform: `translateX(${i % 2 ? 26 : -26}px) rotate(${i % 2 ? 9 : -9}deg)` }, { transform: 'none' }], { duration: 230, iterations: 2 })); await sleep(460); },
-  async call({ p }) { sfx.play('call'); say(p, 'Ichi!'); await sleep(380); },
-  async caught({ p, by }) { sfx.play('caught'); say(by, by === ME ? 'You caught ' + nice(s.players[p].name) + '!' : p === ME ? 'Caught you!' : 'Caught ' + nice(s.players[p].name) + '!'); await sleep(620); },
+  async shuffle() { sfx.play('shuffle'); while (heap.length > 1) heap.shift().remove(); stock.forEach((el, i) => el.firstChild.animate([{ transform: 'none' }, { transform: `translateX(${i % 2 ? 26 : -26}px) rotate(${i % 2 ? 9 : -9}deg)` }, { transform: 'none' }], { duration: 230, iterations: 2 })); await still(460); },
+  async call({ p }) { sfx.play('call'); say(p, 'Ichi!'); await still(380); },
+  async caught({ p, by }) { sfx.play('caught'); say(by, by === ME ? 'You caught ' + nice(s.players[p].name) + '!' : p === ME ? 'Caught you!' : 'Caught ' + nice(s.players[p].name) + '!'); await still(620); },
   async turn({ p }) {
     seats.forEach((e, i) => e && e.classList.toggle('on', i === p));
     if (p === ME) { sfx.play('turn'); sfx.buzz(15); }
@@ -214,9 +216,9 @@ const SHOW = {
     const a = pilePos(); sfx.play('shuffle'); stackBadge();
     if (p !== ME) { say(p, why === 'left' ? 'Left' : 'Away'); seats[p].classList.add('gone'); seats[p].classList.remove('on', 'one'); }
     for (const el of hands[p].splice(0)) { put(el, { x: a.x, y: a.y, r: 0, s: p === ME ? 0.6 : 0.32, z: 9 }, { dur: 420 }); setTimeout(() => el.remove(), 400); }
-    counts(); await sleep(560);
+    counts(); await still(560);
   },
-  async win({ p }) { sfx.play(p === ME ? 'win' : 'lose'); await sleep(p === ME ? 900 : 700); },
+  async win({ p }) { sfx.play(p === ME ? 'win' : 'lose'); await still(p === ME ? 900 : 700); },
 };
 const ready = () => s && s.winner === null && !running;
 const act = (pid, a) => online?.move(a);
@@ -224,7 +226,7 @@ function perform(ev) {
   const mine = gen; running++; controls();
   chain = chain.then(async () => {
     for (const e of ev) { if (mine !== gen) return; await SHOW[e.t](e); }
-  }).catch((e) => console.error(e)).then(() => { if (mine === gen) { running--; if (!running) settle(); } });
+  }).catch((e) => { if (e !== still) console.error(e); }).then(() => { if (mine === gen) { running--; if (!running) settle(); } });
 }
 function settle() {
   if (!online) return;

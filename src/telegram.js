@@ -99,7 +99,7 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
     }
     if (word[1] === 'donate' && donate) return api('sendMessage', { chat_id: m.chat.id, text: 'Ichi is free and stays free. If you’d like to chip in: ' + donate, link_preview_options: { is_disabled: true } });
     return api('sendMessage', { chat_id: m.chat.id, text: ABOUT + '\n\nIn a group, send /ichi to start a game.', parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [
-      [{ text: 'Play against the computer', web_app: { url: page } }],
+      [{ text: 'Play against the computer', web_app: { url: page + '?computer' } }], // a computer already sits there
       [{ text: 'Play with a friend', switch_inline_query_chosen_chat: { query: '', allow_user_chats: true } }], // choose a person, and the table goes to the chat with them
       [{ text: 'Play in a group', url: `https://t.me/${me}?startgroup=play` }], // choose a group: the bot joins it and starts a game
     ] } });

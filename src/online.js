@@ -92,6 +92,8 @@ function table(code) {
     hello(m) {
       if (renew(m.v, code)) return;
       who = m; $('lines').innerHTML = ''; m.chat.forEach(line);
+      if (computer && m.phase === 'lobby' && m.seats.length === 1) send('bot', { add: true }).catch(() => {});
+      computer = false;
       if (!m.view || !m.seated && m.phase !== 'playing') { seq = m.seq; return lobby(); }
       if (seq === m.seq) return;
       seq = m.seq; take(m.view); m.phase === 'lobby' ? lobby() : rebuild();
@@ -314,4 +316,5 @@ $('heart').onclick = () => { $('tip').hidden = false; }; $('tipno').onclick = ()
 $('tipgo').onclick = () => { $('tip').hidden = true; if (tg) tg.openLink(DONATE); else window.open(DONATE, '_blank', 'noopener'); };
 const asked = session('ichi-back', null) || (tgData ? tgStart : new URLSearchParams(location.search).get('t')), wanted = /^[a-z0-9]{4,12}$/.test(asked || '') ? asked : undefined;
 if (tgData && wanted && wanted === tgStart) store('ichi-chat', wanted);
+let computer = !!tgData && !wanted && new URLSearchParams(location.search).has('computer'); // opened with "Play against the computer"
 layAll(); if (tgData || store('ichi-name')) sit(wanted); else door(wanted);

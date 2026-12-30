@@ -1,7 +1,7 @@
 // One table of real people. Knows nothing about HTTP: a stream is anything with send(message).
 import { newGame, apply, think, drop } from './engine.js';
 
-export const EMOTES = ['😂', '😭', '😡', '😳', '🤯', '😎', '😈', '🥱', '👏', '💀'];
+export const EMOTES = ['😂', '😭', '🤬', '😳', '🤯', '😱', '😎', '😈', '🥱', '👏', '💀', '🤡', '🫠', '🫣', '🤪'], CHAPPAL = '🩴'; // the chappal is thrown at somebody
 export const MAX = 7;
 const CREW = ['Moss', 'Juno', 'Pip', 'Otis', 'Wren', 'Bo'];
 // Nobody waits long for somebody who is not there: miss one turn and it is played for you, miss the next and you are out of the round.
@@ -227,11 +227,11 @@ export class Room {
   }
 
   // ---------- talking ----------
-  emote(key, e) {
+  emote(key, e, to) {
     const seat = this.need(key), now = Date.now();
-    if (!EMOTES.includes(e)) fail('unknown emote');
+    if (e === CHAPPAL) { const x = this.table.find((y) => y.id === to); if (this.phase !== 'playing' || !this.active(seat) || !x || x === seat || !this.active(x)) fail('nobody there'); } else if (!EMOTES.includes(e)) fail('unknown emote');
     if (now - seat.felt < 1200 * this.k) fail('too fast');
-    seat.felt = now; this.all({ t: 'emote', id: seat.id, e });
+    seat.felt = now; this.all({ t: 'emote', id: seat.id, e, to: e === CHAPPAL ? to : undefined });
   }
   say(key, text) {
     const seat = this.need(key), now = Date.now();

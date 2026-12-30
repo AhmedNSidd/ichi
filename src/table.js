@@ -124,14 +124,14 @@ function layStock(dur = 260) {
 }
 function ring() { const flip = s && s.dir < 0 ? -1 : 1; $('ring').style.transform = `translate(${mid.x}px,${mid.y}px) scaleX(${flip})`; }
 // Emotes are short animations that jump out of a player's picture. Only people send them: the game itself never does. Each time it gets its own address, so it starts at the beginning.
-const FACES = { '😂': '1f602', '😭': '1f62d', '😡': '1f621', '😳': '1f633', '🤯': '1f92f', '😎': '1f60e', '😈': '1f608', '🥱': '1f971', '👏': '1f44f', '💀': '1f480' };
+const FACES = { '😂': '1f602', '😭': '1f62d', '🤬': '1f92c', '😳': '1f633', '🤯': '1f92f', '😱': '1f631', '😎': '1f60e', '😈': '1f608', '🥱': '1f971', '👏': '1f44f', '💀': '1f480', '🤡': '1f921', '🫠': '1fae0', '🫣': '1fae3', '🤪': '1f92a' };
 const films = {};
 const film = (e) => (films[e] ||= fetch(`e/${FACES[e]}.webp`).then((r) => { if (!r.ok) throw 0; return r.blob(); }).catch(() => { delete films[e]; return null; }));
 async function emote(pid, e, ms = 2700) {
   if (!s || !s.players[pid]) return;
   const mine = gen, blob = await Promise.race([film(e), sleep(900)]); if (mine !== gen || !s) return;
   fx.querySelector(`.react[data-p="${pid}"]`)?.remove();
-  const c = seatPos(pid), me = pid === ME, r = me ? 62 : 50, x = me ? 84 : Math.max(r + 4, Math.min(vw - r - 4, c.x)), y = me ? parseFloat($('talk').style.top) - 44 : Math.max(r + 4, c.y - 8);
+  const c = seatPos(pid), me = pid === ME, r = me ? 42 : 32, x = me ? 72 : Math.max(r + 4, Math.min(vw - r - 4, c.x)), y = me ? parseFloat($('talk').style.top) - 34 : Math.max(r + 4, c.y);
   const d = node('react' + (me ? ' me' : '')); d.dataset.p = pid; fx.append(d);
   const url = blob && URL.createObjectURL(blob);
   if (url) { const i = new Image(); i.alt = ''; i.src = url; i.onload = () => URL.revokeObjectURL(url); d.append(i); } else d.textContent = e;
@@ -140,6 +140,27 @@ async function emote(pid, e, ms = 2700) {
     { transform: `${at} translateY(-5px) scale(1)`, opacity: 1, offset: 0.9, easing: 'ease-in' }, { transform: `${at} translateY(-22px) scale(.5)`, opacity: 0 }];
   d.style.transform = at; d.animate(fly, { duration: ms, fill: 'both' }); setTimeout(() => d.remove(), ms + 30);
 }
+// The chappal: thrown at one player. Drawn here, because no emoji of it moves.
+const CHAPPAL = '<svg viewBox="0 0 60 130"><path d="M30 2C48 2 58 18 56 40C55 57 48 67 49 87C50 110 45 128 30 128C15 128 10 110 11 87C12 67 5 57 4 40C2 18 12 2 30 2Z" fill="#2f62d9"/><path d="M30 8C44 8 51 21 50 40C49 56 42 67 43 87C44 107 40 122 30 122C20 122 16 107 17 87C18 67 11 56 10 40C9 21 16 8 30 8Z" fill="#f6eedd"/><path d="M9 72C13 50 22 36 30 30C38 36 47 50 51 72" fill="none" stroke="#4c8bf5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30" cy="29" r="6.500" fill="#2f62d9"/></svg>';
+const POW = '<svg viewBox="-50 -50 100 100" stroke="#f6eedd" stroke-width="6" stroke-linecap="round">' + [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path d="M0-30V-45" transform="rotate(${a + 20})"/>`).join('') + '</svg>';
+async function toss(from, to) {
+  if (!s || !s.players[from] || !s.players[to] || document.hidden) return;
+  const a = grip(from), b = grip(to), mine = gen, dir = b.x < a.x ? -1 : 1, far = Math.hypot(b.x - a.x, b.y - a.y), d = node('slip', CHAPPAL); fx.append(d);
+  const at = (x, y, r, z) => `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${r.toFixed(1)}deg) scale(${z.toFixed(2)})`, end = 20 * dir;
+  if (calm) { d.style.transform = at(b.x, b.y, end, 1); sfx.play('smack'); d.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 1100); await sleep(1080); return d.remove(); }
+  // up it goes, a short swing back, and then it spins across the table
+  const swing = 300, fly = Math.min(820, 460 + far * 0.55), all = swing + fly, back = -50 * dir, high = 50 + far * 0.16, frames = [{ transform: at(a.x, a.y, 0, 0.2), opacity: 0, offset: 0 }, { transform: at(a.x, a.y - 14, 0, 1.1), opacity: 1, offset: 130 / all }, { transform: at(a.x - 10 * dir, a.y - 10, back, 1.15), offset: swing / all }];
+  for (let k = 1; k <= 24; k++) { const t = k / 24, up = 4 * t * (1 - t); frames.push({ transform: at(a.x - 10 * dir + (b.x - a.x + 10 * dir) * t, Math.max(24, a.y - 10 + (b.y - a.y + 10) * t - high * up), back + (end - back + 720 * dir) * t, 1.15 + 0.45 * up), offset: Math.min(1, (swing + fly * t) / all) }); }
+  d.style.transform = at(b.x, b.y, end, 1.15); d.animate(frames, all); await sleep(swing); if (mine === gen) sfx.play('whoosh'); await sleep(fly);
+  if (mine !== gen || !s) return d.remove();
+  sfx.play('smack'); const p = node('pow', POW); p.style.transform = `translate(${b.x}px,${b.y}px)`; fx.append(p); p.firstChild.animate([{ transform: 'scale(.5)', opacity: 1 }, { transform: 'scale(1.25)', opacity: 1, offset: 0.6 }, { transform: 'scale(1.4)', opacity: 0 }], { duration: 360, easing: 'ease-out', fill: 'both' });
+  ouch(to, dir);
+  d.animate([{ transform: at(b.x, b.y, end, 1.15), easing: 'ease-out' }, { transform: at(b.x, b.y, end, 1.02), offset: 0.14, easing: 'ease-out' }, { transform: at(b.x - 22 * dir, b.y - 34, end - 110 * dir, 1), offset: 0.45, easing: 'ease-in' }, { transform: at(b.x - 40 * dir, b.y + 70, end - 260 * dir, 0.9), opacity: 1, offset: 0.9 }, { transform: at(b.x - 42 * dir, b.y + 84, end - 280 * dir, 0.85), opacity: 0 }], { duration: 760, fill: 'both' });
+  await sleep(780); d.remove(); p.remove();
+}
+const grip = (pid) => (pid === ME ? { x: vw / 2, y: handY() - H * 0.2 } : seatPos(pid)); // where it leaves and lands
+const flinch = (el, dir, delay = 0) => el?.animate([{ translate: '0 0', scale: '1 1', rotate: '0deg' }, { translate: `${9 * dir}px 4px`, scale: '1.22 .72', rotate: `${16 * dir}deg`, offset: 0.18 }, { translate: `${-5 * dir}px -3px`, scale: '.9 1.14', rotate: `${-9 * dir}deg`, offset: 0.45 }, { translate: `${2 * dir}px 0`, scale: '1.05 .96', rotate: `${4 * dir}deg`, offset: 0.7 }, { translate: '0 0', scale: '1 1', rotate: '0deg' }], { duration: 560, delay, easing: 'ease-out' });
+const ouch = (pid, dir) => (pid === ME ? hands[0].forEach((el, i) => flinch(el.firstChild, dir, i * 18)) : flinch(seats[pid]?.querySelector('i'), dir));
 function counts() {
   for (let i = 1; i < s.players.length; i++) {
     seats[i].querySelector('b').textContent = hands[i].length;

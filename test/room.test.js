@@ -106,7 +106,8 @@ test('moves, chat and emotes are checked', () => {
   room.say(a.key, '  hi \n there '); assert.equal(room.chat[0].text, 'hi there'); assert.throws(() => room.say(a.key, '   '));
   for (let i = 0; i < 5; i++) room.say(a.key, 'x'); assert.throws(() => room.say(a.key, 'x'), /too fast/);
   room.emote(b.key, '😂'); assert.throws(() => room.emote(b.key, '😂'), /too fast/); assert.throws(() => room.emote(a.key, '<b>'));
-  assert.equal(b.got.at(-1).e, '😂'); assert.equal(clean('a\u202eb', 9), 'a b');
+  assert.throws(() => room.emote(a.key, '🩴'), /nobody there/); assert.throws(() => room.emote(a.key, '🩴', room.seats[0].id), /nobody there/); assert.throws(() => room.emote(a.key, '🩴', 999), /nobody there/); assert.equal(b.got.at(-1).e, '😂'); room.emote(a.key, '🩴', room.seats[1].id);
+  assert.deepEqual([b.got.at(-1).e, b.got.at(-1).id, b.got.at(-1).to], ['🩴', room.seats[0].id, room.seats[1].id]); assert.equal(clean('a\u202eb', 9), 'a b');
   assert.throws(() => { for (let i = 2; i < 9; i++) room.join(K(i), 'n'); }, /full/);
   room.close();
 });

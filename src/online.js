@@ -101,7 +101,7 @@ function table(code) {
     who(m) { who = m; if (s && m.phase === 'lobby') { toast('That round is over'); return lobby(); } chairs(); away(); place(); marks(); if (!s && $('lobby').hidden) lobby(); },
     bye() { quit(); address(); sit(); }, // left on another phone
     late({ last }) { toast(last ? 'Time’s up! Miss the next turn too and you’re out' : 'Time’s up! This turn was played for you'); },
-    deal(m) { seq = m.seq; waiting = false; take(m.view); clear(); $('lobby').hidden = $('rules').hidden = $('tip').hidden = true; $('emotes').hidden = true; if (document.hidden) return rebuild(); chain = start(view); place(); away(); },
+    deal(m) { seq = m.seq; waiting = false; take(m.view); clear(); $('lobby').hidden = $('rules').hidden = $('tip').hidden = true; $('emotes').hidden = $('aim').hidden = true; if (document.hidden) return rebuild(); chain = start(view); place(); away(); },
     ev(m) {
       const played = s && !s.watch; seq = m.seq; take(m.view); s = view; waiting = false;
       if (played && s.watch) { toast('You were away, so you’re out of this round'); place(); }
@@ -112,8 +112,9 @@ function table(code) {
       if (mine) { taken = topPose(); drawing = true; }
       perform(m.ev); drawing = false;
     },
-    emote({ id, e }) {
-      const p = pidOf(id); sfx.play('tick'); if (p >= 0) emote(p, e);
+    emote({ id, e, to }) {
+      const p = pidOf(id); if (to !== undefined) { const q = pidOf(to); if (p >= 0 && q >= 0) toss(p, q); return; }
+      sfx.play('tick'); if (p >= 0) emote(p, e, e === '🫠' ? 3400 : undefined); // melting takes its time
     },
     chat({ m }) {
       line(m); if (m.id === who.me) return;
@@ -192,7 +193,7 @@ function table(code) {
   const company = () => who.seats.some((x) => !x.bot && x.id !== who.me);
   function place() {
     $('leave').hidden = !$('lobby').hidden && !company(); onBar();
-    const low = !$('lobby').hidden || !$('over').hidden; $('talk').hidden = !company() && !$('lines').children.length; eyes(); if (company()) dress(); $('talk').className = low ? 'low' : ''; $('feel').hidden = low || !!s?.watch; if (low) $('emotes').hidden = true; if (!$('over').hidden) marks();
+    const low = !$('lobby').hidden || !$('over').hidden; $('talk').hidden = !company() && !$('lines').children.length; eyes(); if (company()) dress(); $('talk').className = low ? 'low' : ''; $('feel').hidden = low || !!s?.watch; if (low) $('emotes').hidden = $('aim').hidden = true; if (!$('over').hidden) marks();
   }
   function dot() { const e = $('write').querySelector('em'); e.hidden = !unread; e.textContent = unread > 9 ? '9+' : unread; }
   function line(m) {
@@ -211,12 +212,22 @@ function table(code) {
   }
   $('emotes').innerHTML = '';
   for (const e of Object.keys(FACES)) { const b = document.createElement('button'); b.setAttribute('aria-label', e); b.textContent = e; b.onclick = () => { $('emotes').hidden = true; feel(e); }; $('emotes').append(b); }
+  { const b = document.createElement('button'); b.id = 'throw'; b.setAttribute('aria-label', 'Throw a chappal'); b.innerHTML = CHAPPAL; b.onclick = () => { $('emotes').hidden = true; aim(); }; $('emotes').append(b); }
   // The server takes one emote every 1.2 seconds. A second tap right after the first waits for its turn instead of getting lost.
   let next = 0;
-  function feel(e) { const now = Date.now(); next = Math.max(now, next); setTimeout(() => { if (!ended) send('emote', { e }).catch(() => {}); }, next - now); next += 1400; }
-  // The pictures are 2 MB together: on a slow line the phone's own emoji stands there until each one has arrived.
+  function feel(e, to) { const now = Date.now(); next = Math.max(now, next); setTimeout(() => { if (!ended) send('emote', { e, to }).catch(() => {}); }, next - now); next += 1400; }
+  // With one other player the chappal flies at once. With more, their pictures light up and one of them is tapped.
+  function aim() {
+    if (!s) return; const list = s.players.map((_, i) => i).filter((i) => i !== 0 && !s.players[i].gone), to = (i) => feel('🩴', s.players[i].id), box = $('aim');
+    if (list.length < 2) return list.forEach(to);
+    box.replaceChildren(...list.map((i) => { const b = document.createElement('button'), c = seatPos(i); b.style.left = c.x + 'px'; b.style.top = c.y - 3 + 'px'; b.setAttribute('aria-label', s.players[i].name); b.onclick = () => to(i); return b; }));
+    box.hidden = false; toast('Who gets it?'); addEventListener('resize', () => { box.hidden = true; }, { once: true });
+  }
+  $('aim').onclick = (e) => { e.stopPropagation(); $('aim').hidden = $('toast').hidden = true; }; // anywhere else: changed your mind
+  // The pictures are 3 MB together: on a slow line the phone's own emoji stands there until each one has arrived.
   function dress() {
     for (const b of $('emotes').children) {
+      if (b.id === 'throw') continue;
       if (b.dataset.film) continue;
       b.dataset.film = 1;
       film(b.getAttribute('aria-label')).then((blob) => {
@@ -227,7 +238,7 @@ function table(code) {
     }
   }
   document.onpointerdown = (e) => { if (!$('emotes').hidden && !e.target.closest('#emotes, #feel')) $('emotes').hidden = true; };
-  $('feel').onclick = () => { const e = $('emotes'); e.hidden = !e.hidden; e.style.top = parseFloat($('talk').style.top) - 126 + 'px'; };
+  $('feel').onclick = () => { const e = $('emotes'); e.hidden = !e.hidden; e.style.top = Math.max(8, parseFloat($('talk').style.top) - e.offsetHeight - 6) + 'px'; };
   // Who is watching: the number for everybody, the names at a tap.
   const watchers = () => who.seats.filter((x) => x.watch);
   function eyes() { const n = s ? watchers().length : 0; $('eyes').hidden = !n; $('eyes').querySelector('b').textContent = n; }

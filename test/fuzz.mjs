@@ -31,7 +31,7 @@ for (let g = 0; g < GAMES; g++) {
     else if (x < 0.13 && seat && !p.off) act(`${p.name} is back`, () => { p.off = room.open(p.key, { send: heard(p) }); });
     else if (x < 0.15 && seat) act('bot', () => room.bot(r() < 0.7, room.seats.find((y) => y.bot)?.id));
     else if (x < 0.2 && seat && p.off) act(`${p.name} deals`, () => room.deal(p.key));
-    else if (x < 0.22 && seat) act('emote', () => room.emote(p.key, pick(EMOTES)));
+    else if (x < 0.22 && seat) act('emote', () => room.emote(p.key, pick([...EMOTES, '🩴', '🩴', '🩴']), pick(room.seats)?.id));
     else if (x < 0.24 && seat) act('chat', () => room.say(p.key, 'hi'));
     else if (x < 0.27 && seat) act(`${p.name} calls or catches`, () => room.move(p.key, { t: pick(['call', 'catch']) }));
     else if (x < 0.29) { log.push('long wait'); tick(r() * 70000); }

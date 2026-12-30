@@ -20,7 +20,7 @@ To play with one person, open the bot, press **Play with a friend** and choose t
 
 - 2 to 7 people, and computer players to fill the table or to play alone
 - Come in the middle of a round and you watch, then you're in the next one
-- Animated reactions and a chat at the table
+- Animated reactions, a chat, and a chappal to throw at whoever deserves it
 - Nobody waits long for somebody who left: two missed turns in a row and they sit out the round
 - Never played a game like this? **How to play** on the start screen explains it in a minute
 

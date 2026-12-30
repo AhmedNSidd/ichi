@@ -29,6 +29,8 @@ function hiss(at, len, { f = 2400, to = f, q = 0.8, vol = 0.3 } = {}) {
 const SOUND = {
   slap() { hiss(0, 0.07, { f: 1900 + Math.random() * 500, vol: 0.5 }); tone(190, 0, 0.09, { to: 80, type: 'sine', vol: 0.4 }); },
   draw() { hiss(0, 0.11, { f: 2600, to: 5200, vol: 0.16 }); },
+  whoosh() { for (let i = 0; i < 4; i++) hiss(i * 0.13, 0.12, { f: 500 + i * 160, to: 1100 + i * 200, q: 1.5, vol: 0.2 }); },
+  smack() { hiss(0, 0.05, { f: 1500, q: 0.6, vol: 0.9 }); hiss(0.012, 0.1, { f: 700, vol: 0.5 }); tone(210, 0, 0.1, { to: 70, type: 'sine', vol: 0.5 }); },
   tick() { hiss(0, 0.03, { f: 4200, vol: 0.08 }); },
   turn() { tone(587, 0, 0.12); tone(880, 0.09, 0.2); },
   no() { tone(170, 0, 0.1, { type: 'square', vol: 0.06 }); tone(140, 0.09, 0.13, { type: 'square', vol: 0.06 }); },

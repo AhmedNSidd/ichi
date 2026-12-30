@@ -10,7 +10,7 @@ const T = $('table'), cards = $('cards'), seatsEl = $('seats'), fx = $('fx'), pi
 let W = 80, H = 120, vw = 0, vh = 0, safeB = 0, mid = { x: 0, y: 0 };
 let online = null; // the table of real people, see online.js
 let s = null, gen = 0, chain = Promise.resolve(), running = 0;
-let hands = [], heap = [], stock = [], seats = [], lift = -1, drag = null, picking = null, pickedAt = 0;
+let warnAt = 0, hands = [], heap = [], stock = [], seats = [], lift = -1, drag = null, picking = null, pickedAt = 0;
 
 // ---------- cards on the table ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,7 +50,7 @@ function measure() {
   T.style.setProperty('--w', W + 'px');
   const low = handY() - H / 2 - 82; // where the buttons are
   mid = { x: vw / 2, y: Math.min(Math.max(vh * 0.445, 150 + H / 2), low - H / 2 - 12) };
-  $('act').style.top = $('talk').style.top = low + 'px'; T.classList.toggle('many', (s ? s.players.length : 0) > 5);
+  $('act').style.top = $('talk').style.top = low + 'px'; const strip = mid.y + H / 2 + 8; warnAt = low - strip >= 46 ? (strip + low) / 2 : 0; // the last warning fits between the pile and the buttons, or goes to the top T.classList.toggle('many', (s ? s.players.length : 0) > 5);
 }
 const handY = () => vh - safeB - H / 2 - 16;
 const pilePos = () => ({ x: mid.x + W * 0.62, y: mid.y });

@@ -87,22 +87,22 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
     const m = u.message, word = m?.text?.match(/^\/(\w+)(?:@(\w+))?/);
     if (!word || (word[2] && word[2].toLowerCase() !== me.toLowerCase())) return;
     if (m.chat.type !== 'private') {
-      if (word[1] !== 'play' && !(word[1] === 'start' && /start(@\w+)? play$/i.test(m.text))) return; // "/start play" is what Telegram sends for the "add me to your group" link
+      if (!['play', 'ichi'].includes(word[1].toLowerCase()) && !(word[1] === 'start' && /start(@\w+)? play$/i.test(m.text))) return; // "/start play" is what Telegram sends for the "add me to your group" link. /play stays for groups that know it, but other game bots have one too
       const code = chatTable(), by = m.from?.first_name; post(code, by);
       const sent = await api('sendMessage', { chat_id: m.chat.id, message_thread_id: m.is_topic_message ? m.message_thread_id : undefined, ...look(code) });
       return keep(code, by, { chat_id: m.chat.id, message_id: sent.message_id });
     }
     if (word[1] === 'donate' && donate) return api('sendMessage', { chat_id: m.chat.id, text: 'Ichi is free and stays free. If you’d like to chip in: ' + donate, link_preview_options: { is_disabled: true } });
-    return api('sendMessage', { chat_id: m.chat.id, text: ABOUT + `\n\nTo play with friends, <a href="https://t.me/${me}?startgroup=play">add me to your group</a> and send /play there.`, parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: 'Play', web_app: { url: page } }]] } });
+    return api('sendMessage', { chat_id: m.chat.id, text: ABOUT + `\n\nTo play with friends, <a href="https://t.me/${me}?startgroup=play">add me to your group</a> and send /ichi there.`, parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: 'Play', web_app: { url: page } }]] } });
   }
   (async () => {
     while (on && !me) try {
       me = (await api('getMe')).username;
       const play = { command: 'play', description: 'Play Ichi' };
-      await api('setMyCommands', { commands: [{ command: 'play', description: 'Start a game in this chat' }] });
+      await api('setMyCommands', { commands: [{ command: 'ichi', description: 'Start a game of Ichi' }] });
       await api('setMyCommands', { commands: donate ? [play, { command: 'donate', description: 'Support Ichi' }] : [play], scope: { type: 'all_private_chats' } }); // never in groups
       await api('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Play', web_app: { url: page } } });
-      await api('setMyShortDescription', { short_description: 'A quick card game for 2 to 7 players. Add me to your group and send /play.' });
+      await api('setMyShortDescription', { short_description: 'A quick card game for 2 to 7 players. Add me to your group and send /ichi.' });
       await api('setMyDescription', { description: ABOUT + '\n\nPlay with friends in your group, or against the computer. For 2 to 7 players.' });
       log('Bot @' + me); for (const r of rooms.values()) changed(r);
     } catch (e) { me = ''; log('bot start:', e.message); await new Promise((r) => setTimeout(r, 10000)); }

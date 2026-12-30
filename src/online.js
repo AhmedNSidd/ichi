@@ -178,11 +178,11 @@ function table(code) {
     $('start').hidden = wait || !enough; $('invite').hidden = !!tgData || list.length >= 7; $('invite').className = enough || wait ? 'plain' : 'go';
     const chat = store('ichi-chat') === code; // a full table, or a private one with a computer, has nothing left to say
     $('alone').hidden = !tgData || wait || list.length >= 7 || enough && !chat;
-    $('alone').textContent = !chat ? 'To play with friends, send /play in your group' : enough ? 'Others can still join from the chat' : 'Waiting for others to join from the chat'; if (who.phase === 'over') waitText(); else { $('start').textContent = 'Deal'; $('start').classList.remove('wait'); }
+    $('alone').textContent = !chat ? 'To play with friends, send /ichi in your group' : enough ? 'Others can still join from the chat' : 'Waiting for others to join from the chat'; if (who.phase === 'over') waitText(); else { $('start').textContent = 'Deal'; $('start').classList.remove('wait'); }
   }
   const deal = () => send('deal').catch((e) => { if (e.message !== 'a round is going on') sorry(e); }); // somebody else dealt at the same moment
   $('start').onclick = () => { sfx.unlock(); deal(); };
-  // In Telegram a game belongs to the chat where /play was typed. Only the plain web page has a link to pass on.
+  // In Telegram a game belongs to the chat where /ichi was typed. Only the plain web page has a link to pass on.
   $('invite').onclick = async () => { const url = location.origin + location.pathname + '?t=' + code; try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); } };
 
   // ---------- emotes and chat ----------

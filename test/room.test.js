@@ -239,6 +239,17 @@ test('whoever comes during a round can watch it, without seeing any cards, and p
   off(); room.close();
 });
 
+test('in a group /ichi and /play start a game, and other games are left alone', async () => {
+  const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [];
+  globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: 7 } }) }; };
+  try {
+    const bot = startBot({ token: 't', page: 'https://x/', log() {} }), say = async (text) => { calls.length = 0; news = [{ update_id: 1, message: { text, chat: { id: -5, type: 'group' }, from: { first_name: 'Ann' } } }]; await sleep(90); return calls.filter((c) => c[0] === 'sendMessage').length; };
+    await sleep(60); assert.deepEqual(calls.find((c) => c[0] === 'setMyCommands')[1].commands.map((c) => c.command), ['ichi']);
+    for (const t of ['/ichi', '/Ichi', '/ichi@testbot', '/play', '/play@testbot', '/start@testbot play']) assert.equal(await say(t), 1, t);
+    for (const t of ['/ludo', '/ichi@otherbot', '/play@otherbot', 'ichi', '/start', '/rules']) assert.equal(await say(t), 0, t);
+    await bot.stop();
+  } finally { globalThis.fetch = real; }
+});
 test('after an update the message in the group is still kept up to date', async () => {
   const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [];
   globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: 7 } }) }; };

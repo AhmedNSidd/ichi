@@ -57,7 +57,9 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   // A code for the group a table was sent to, so that groups can be counted without knowing them. '' when it was opened anywhere else.
   const where = (code) => { const c = posts.get(code)?.refs.find((r) => r.chat_id)?.chat_id; return c ? mac(token, 'group ' + c).toString('hex').slice(0, 12) : ''; };
   const save = () => [...posts].map(([code, { by, refs, shown }]) => [code, { by, refs, shown }]);
-  const post = (code, by) => { if (!posts.has(code)) { if (posts.size > 500) posts.delete(posts.keys().next().value); posts.set(code, { by, refs: [], room: null, made: Date.now() }); } return posts.get(code); };
+  // Every letter typed after @the-bot asks for a table. When there are too many: first the ones that were never sent, then the ones nobody sits at.
+  const spare = (f) => [...posts].find(([, p]) => f(p))?.[0];
+  const post = (code, by) => { if (!posts.has(code)) { if (posts.size > 500) posts.delete(spare((p) => !p.refs.length) || spare((p) => !p.room?.anyone) || posts.keys().next().value); posts.set(code, { by, refs: [], room: null, made: Date.now() }); } return posts.get(code); };
   const look = (code) => {
     const p = posts.get(code), c = caption(p?.by, p?.room);
     return { text: c.text, parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: c.button, url: `https://t.me/${me}?startapp=${code}` }]] } };

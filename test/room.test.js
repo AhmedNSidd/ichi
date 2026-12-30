@@ -263,6 +263,20 @@ test('a table for one friend: the bot offers it, and the message in the private 
     const e = got('editMessageText'); assert.equal(e.inline_message_id, 'inl'); assert.match(e.text, /At the table: .*, /);
   } finally { room?.close(); await bot?.stop(); globalThis.fetch = real; }
 });
+test('somebody typing after @the-bot does not push out the messages of groups that are playing', async () => {
+  const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [];
+  globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: 7 } }) }; };
+  let bot, room; const from = { id: 5, first_name: 'Ann' };
+  try {
+    bot = startBot({ token: 't', page: 'https://x/', log() {} }); await sleep(60);
+    news = [{ update_id: 1, message: { text: '/ichi', chat: { id: -9, type: 'group' }, from } }]; await sleep(90);
+    const code = calls.find((c) => c[0] === 'sendMessage')[1].reply_markup.inline_keyboard[0][0].url.split('startapp=')[1];
+    room = new Room(code, { k: 0.01 }); room.onchange = bot.changed; sit(room, 2);
+    news = Array.from({ length: 700 }, (_, i) => ({ update_id: 2 + i, inline_query: { id: 'q' + i, from, query: 'x'.repeat(i % 9) } }));
+    for (let i = 0; i < 100 && calls.filter((c) => c[0] === 'answerInlineQuery').length < 700; i++) await sleep(50);
+    assert.equal(calls.filter((c) => c[0] === 'answerInlineQuery').length, 700); assert.notEqual(bot.where(code), '', 'the group still has its table');
+  } finally { room?.close(); await bot?.stop(); globalThis.fetch = real; }
+});
 test('/ichi leads to the table that is already on in the group', async () => {
   const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [], sent = 0;
   globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: m === 'sendMessage' ? ++sent : 0 } }) }; };

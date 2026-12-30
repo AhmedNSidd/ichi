@@ -114,7 +114,7 @@ function table(code) {
     },
     emote({ id, e, to }) {
       const p = pidOf(id); if (to !== undefined) { const q = pidOf(to); if (p >= 0 && q >= 0) toss(p, q); return; }
-      sfx.play('tick'); if (p >= 0) emote(p, e, e === '🫠' ? 3400 : undefined); // melting takes its time
+      sfx.play('tick'); if (p >= 0) emote(p, e);
     },
     chat({ m }) {
       line(m); if (m.id === who.me) return;
@@ -224,17 +224,13 @@ function table(code) {
     box.hidden = false; toast('Who gets it?'); addEventListener('resize', () => { box.hidden = true; }, { once: true });
   }
   $('aim').onclick = (e) => { e.stopPropagation(); $('aim').hidden = $('toast').hidden = true; }; // anywhere else: changed your mind
-  // The pictures are 3 MB together: on a slow line the phone's own emoji stands there until each one has arrived.
+  // The menu shows a still picture of every face at its clearest moment: many of them begin as a plain smile. The moving ones (3 MB together)
+  // are fetched ahead for the table. On a slow line the phone's own emoji stands there until each picture has arrived.
   function dress() {
     for (const b of $('emotes').children) {
-      if (b.id === 'throw') continue;
-      if (b.dataset.film) continue;
-      b.dataset.film = 1;
-      film(b.getAttribute('aria-label')).then((blob) => {
-        if (!blob) { delete b.dataset.film; return; }
-        const i = new Image(), url = URL.createObjectURL(blob); i.alt = ''; i.draggable = false;
-        i.onload = () => { b.replaceChildren(i); URL.revokeObjectURL(url); }; i.src = url;
-      });
+      if (b.id === 'throw' || b.dataset.film) continue;
+      const e = b.getAttribute('aria-label'), i = new Image(); b.dataset.film = 1; i.alt = ''; i.draggable = false;
+      i.onload = () => { b.replaceChildren(i); film(e); }; i.onerror = () => { delete b.dataset.film; }; i.src = `e/${FACES[e]}-still.webp`;
     }
   }
   document.onpointerdown = (e) => { if (!$('emotes').hidden && !e.target.closest('#emotes, #feel')) $('emotes').hidden = true; };

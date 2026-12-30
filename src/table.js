@@ -124,7 +124,8 @@ function layStock(dur = 260) {
 }
 function ring() { const flip = s && s.dir < 0 ? -1 : 1; $('ring').style.transform = `translate(${mid.x}px,${mid.y}px) scaleX(${flip})`; }
 // Emotes are short animations that jump out of a player's picture. Only people send them: the game itself never does. Each time it gets its own address, so it starts at the beginning.
-const FACES = { '😂': '1f602', '😭': '1f62d', '🤬': '1f92c', '😳': '1f633', '🤯': '1f92f', '😱': '1f631', '😎': '1f60e', '😈': '1f608', '🥱': '1f971', '👏': '1f44f', '💀': '1f480', '🤡': '1f921', '🫠': '1fae0', '🫣': '1fae3', '🤪': '1f92a' };
+// A changed picture needs a new file name: phones keep them for 30 days.
+const FACES = { '😂': '1f602', '😭': '1f62d', '🤬': '1f92c', '😳': '1f633', '🤯': '1f92f', '😱': '1f631', '😎': '1f60e', '😈': '1f608b', '🥱': '1f971', '👏': '1f44f', '💀': '1f480', '🤡': '1f921', '🫠': '1fae0b', '🫣': '1fae3', '🤪': '1f92a', '🥳': '1f973', '🍿': '1f37f' };
 const films = {};
 const film = (e) => (films[e] ||= fetch(`e/${FACES[e]}.webp`).then((r) => { if (!r.ok) throw 0; return r.blob(); }).catch(() => { delete films[e]; return null; }));
 async function emote(pid, e, ms = 2700) {

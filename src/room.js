@@ -1,7 +1,7 @@
 // One table of real people. Knows nothing about HTTP: a stream is anything with send(message).
 import { newGame, apply, think, drop } from './engine.js';
 
-export const EMOTES = ['😂', '😭', '🤬', '😳', '🤯', '😱', '😎', '😈', '🥱', '👏', '💀', '🤡', '🫠', '🫣', '🤪'], CHAPPAL = '🩴'; // the chappal is thrown at somebody
+export const EMOTES = ['😂', '😭', '🤬', '😳', '🤯', '😱', '😎', '😈', '🥱', '👏', '💀', '🤡', '🫠', '🫣', '🤪', '🥳', '🍿'], CHAPPAL = '🩴'; // the chappal is thrown at somebody
 export const MAX = 7;
 const CREW = ['Moss', 'Juno', 'Pip', 'Otis', 'Wren', 'Bo'];
 // Nobody waits long for somebody who is not there: miss one turn and it is played for you, miss the next and you are out of the round.

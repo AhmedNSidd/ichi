@@ -123,7 +123,7 @@ input:focus { border-color: var(--soft); } input::placeholder { color: var(--sof
 #write { margin-left: auto; }
 #bar #eyes { width: auto; min-width: 44px; margin: 0 auto 0 0; padding: 0 8px; border: 0; background: none; display: flex; align-items: center; gap: 6px; color: var(--soft); font: 700 15px/1 var(--ui); } #bar #eyes[hidden] { display: none; }
 .seat.gone { opacity: .35; } .seat.gone b { display: none; }
-#emotes { display: grid; grid-template-columns: repeat(4, 54px); padding: 6px; border-radius: 26px; } #emotes[hidden] { display: none; } #emotes button { width: 54px; height: 54px; display: grid; place-items: center; } #emotes img { width: 40px; height: 40px; }
+#emotes { display: grid; grid-template-columns: repeat(6, min(54px, calc((100vw - 38px) / 6))); padding: 6px; border-radius: 26px; } #emotes[hidden] { display: none; } #emotes button { width: auto; height: 54px; display: grid; place-items: center; } #emotes img { width: 40px; height: 40px; }
 .react { position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px; pointer-events: none; font-size: 48px; line-height: 64px; text-align: center; } .react.me { width: 84px; height: 84px; margin: -42px; font-size: 62px; line-height: 84px; } .react img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
 #credit { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 18px); font-size: 12px; }
 #over p { margin: -14px 0 0; color: var(--soft); font-size: 17px; } #over .plain[hidden] { display: none; }
@@ -131,7 +131,7 @@ input:focus { border-color: var(--soft); } input::placeholder { color: var(--sof
 #lines b { unicode-bidi: isolate; }
 .many .seat span { max-width: 58px; }
 #heart[hidden] { display: none; }
-@media (max-height: 480px) { #emotes { grid-template-columns: repeat(8, 54px); } }
+@media (max-height: 480px) { #emotes { grid-template-columns: repeat(9, 54px); } }
 #throw svg { height: 46px; transform: rotate(35deg); }
 .slip { position: absolute; left: 0; top: 0; width: 30px; height: 65px; margin: -32.5px -15px; pointer-events: none; z-index: 2; filter: drop-shadow(0 5px 6px rgba(0,0,0,.4)); } .slip svg { display: block; width: 100%; height: 100%; }
 .pow { position: absolute; left: 0; top: 0; width: 110px; height: 110px; margin: -55px; pointer-events: none; } .pow svg { display: block; width: 100%; height: 100%; }

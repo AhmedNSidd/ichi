@@ -296,10 +296,10 @@ function table(code) {
   function clock() { // speaks up when time is running out: at 15 and at 5 seconds your cards hop. On the last chance it says so all the time.
     const mine = s && s.winner === null && s.turn === ME && ready(), n = Math.ceil((ends - performance.now()) / 1000);
     waitText();
-    const text = !mine || s.watch ? '' : (s.last ? 'Play or you’re out' : 'Your turn') + (n <= 15 ? ` · ${Math.max(0, n)}` : '');
+    const last = mine && s.last && !s.watch, left = n <= 15 ? ` · ${Math.max(0, n)}` : '', text = !mine || s.watch ? '' : 'Your turn' + (last ? '' : left);
     $('chatturn').textContent = text;
-    const beside = s?.last && ['call', 'catch', 'keep'].some((x) => !$(x).hidden); $('say').className = beside ? 'two' : ''; // two short lines next to a button
-    if (text && (s.last || n <= 15)) $('say').textContent = beside ? text.replace('or ', 'or\n') : text;
+    if (text && n <= 15) $('say').textContent = text;
+    $('warn').hidden = !last; if (last) $('warn').textContent = `Play or you’re out${left}`; // up where the news is, away from the buttons
     if (!text || n > was + 1) hops = 0; // another turn
     was = n; const due = !text || n > 15 ? 0 : n > 5 ? 1 : 2; if (due > hops) { hops = due; nudge(); }
   }
@@ -309,7 +309,7 @@ function table(code) {
     if (!['call', 'catch'].includes(a.t)) waiting = true;
     send('move', { a }).catch((e) => { waiting = false; if (e.message === 'no answer' || e.name !== 'Error') { sorry(e); listen(2000); } if (s && hands[ME]) { lift = -1; layHand(); controls(); } });
   }
-  function quit() { ended = true; live?.close(); document.removeEventListener('visibilitychange', awake); removeEventListener('online', wired); clearInterval(tick); vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); clearTimeout(shut); T.onscroll = null; $('chat').classList.remove('out'); $('text').blur(); online = null; clear(); s = null; T.classList.add('idle'); $('talk').hidden = $('emotes').hidden = $('chat').hidden = $('lobby').hidden = true; }
+  function quit() { ended = true; live?.close(); document.removeEventListener('visibilitychange', awake); removeEventListener('online', wired); clearInterval(tick); vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); clearTimeout(shut); T.onscroll = null; $('chat').classList.remove('out'); $('text').blur(); online = null; clear(); s = null; T.classList.add('idle'); $('talk').hidden = $('emotes').hidden = $('chat').hidden = $('lobby').hidden = $('warn').hidden = true; }
   function leave() {
     if (!$('chat').hidden && !shut) return talk(false); // Telegram's Back button closes the chat first
     const go = async () => { address(); const left = send('leave').catch(() => {}); quit(); await left; sit(); };

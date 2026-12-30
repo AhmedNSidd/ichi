@@ -83,7 +83,7 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   // One group, one table: whoever sends /ichi while friends sit at a table, or right after somebody else did, gets that table. A full one stays among itself.
   const going = (chat) => [...posts].findLast(([, p]) => p.refs.some((r) => r.chat_id === chat) && (p.room ? p.room.anyone && p.room.seats.filter((x) => !x.out).length < MAX : Date.now() - p.made < 180000))?.[0];
   const keep = (code, by, ref) => { const p = post(code, by); p.refs.push(ref); if (p.room) { p.shown = ''; changed(p.room); } else p.shown = look(code).text + look(code).reply_markup.inline_keyboard[0][0].text; };
-  const article = (code) => { const { text, reply_markup, ...rest } = look(code); return { type: 'article', id: code, title: 'Play Ichi', description: 'Send a table to this chat', thumbnail_url: page + 'icon.png', thumbnail_width: 512, thumbnail_height: 512, input_message_content: { message_text: text, ...rest }, reply_markup }; };
+  const article = (code) => { const { text, reply_markup, ...rest } = look(code); return { type: 'article', id: code, title: 'Play Ichi', description: 'Tap here to send it to this chat', thumbnail_url: page + 'icon.png', thumbnail_width: 512, thumbnail_height: 512, input_message_content: { message_text: text, ...rest }, reply_markup }; };
   async function news(u) {
     if (u.inline_query) { const code = chatTable(); post(code, u.inline_query.from.first_name); return api('answerInlineQuery', { inline_query_id: u.inline_query.id, cache_time: 0, is_personal: true, results: [article(code)] }); }
     if (u.chosen_inline_result) { const c = u.chosen_inline_result; return c.inline_message_id && CHAT_TABLE.test(c.result_id) && keep(c.result_id, c.from.first_name, { inline_message_id: c.inline_message_id }); }
@@ -96,7 +96,7 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
       return keep(code, by, { chat_id: m.chat.id, message_id: sent.message_id });
     }
     if (word[1] === 'donate' && donate) return api('sendMessage', { chat_id: m.chat.id, text: 'Ichi is free and stays free. If you’d like to chip in: ' + donate, link_preview_options: { is_disabled: true } });
-    return api('sendMessage', { chat_id: m.chat.id, text: ABOUT + `\n\nTo play with friends, <a href="https://t.me/${me}?startgroup=play">add me to your group</a> and send /ichi there.`, parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: 'Play', web_app: { url: page } }]] } });
+    return api('sendMessage', { chat_id: m.chat.id, text: ABOUT + `\n\nPlay with one friend in your private chat, or <a href="https://t.me/${me}?startgroup=play">add me to your group</a> and send /ichi there.`, parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: 'Play', web_app: { url: page } }], [{ text: 'Play with a friend', switch_inline_query_chosen_chat: { query: '', allow_user_chats: true } }]] } }); // the second one: choose a person, and the table goes to the chat with them
   }
   (async () => {
     while (on && !me) try {
@@ -106,7 +106,7 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
       await api('setMyCommands', { commands: donate ? [play, { command: 'donate', description: 'Support Ichi' }] : [play], scope: { type: 'all_private_chats' } }); // never in groups
       await api('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Play', web_app: { url: page } } });
       await api('setMyShortDescription', { short_description: 'A quick card game for 2 to 7 players. Add me to your group and send /ichi.' });
-      await api('setMyDescription', { description: ABOUT + '\n\nPlay with friends in your group, or against the computer. For 2 to 7 players.' });
+      await api('setMyDescription', { description: ABOUT + '\n\nPlay with friends in a group, with one friend in your private chat, or against the computer. For 2 to 7 players.' });
       log('Bot @' + me); for (const r of rooms.values()) changed(r);
     } catch (e) { me = ''; log('bot start:', e.message); await new Promise((r) => setTimeout(r, 10000)); }
     while (on) try {

@@ -250,6 +250,19 @@ test('in a group /ichi and /play start a game, and other games are left alone', 
     await bot.stop();
   } finally { globalThis.fetch = real; }
 });
+test('a table for one friend: the bot offers it, and the message in the private chat is kept up to date', async () => {
+  const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [];
+  globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: 7 } }) }; };
+  let bot, room; const from = { id: 5, first_name: 'Ann' }, tell = async (u) => { calls.length = 0; news = [{ update_id: 1, ...u }]; await sleep(90); }, got = (m) => calls.find((c) => c[0] === m)?.[1];
+  try {
+    bot = startBot({ token: 't', page: 'https://x/', log() {} }); await sleep(60);
+    for (const text of ['/start', '/play', '/ichi']) { await tell({ message: { text, chat: { id: 5, type: 'private' }, from } }); const rows = got('sendMessage').reply_markup.inline_keyboard; assert.equal(rows[0][0].text, 'Play'); assert.deepEqual(rows[1][0].switch_inline_query_chosen_chat, { query: '', allow_user_chats: true }); }
+    await tell({ inline_query: { id: 'q', from, query: '' } }); const [card] = got('answerInlineQuery').results; assert.equal(card.reply_markup.inline_keyboard[0][0].url, 'https://t.me/testbot?startapp=' + card.id);
+    await tell({ chosen_inline_result: { result_id: card.id, from, inline_message_id: 'inl' } }); assert.equal(bot.where(card.id), '', 'not counted as a group');
+    room = new Room(card.id, { k: 0.01 }); room.onchange = bot.changed; calls.length = 0; sit(room, 2); await sleep(1500);
+    const e = got('editMessageText'); assert.equal(e.inline_message_id, 'inl'); assert.match(e.text, /At the table: .*, /);
+  } finally { room?.close(); await bot?.stop(); globalThis.fetch = real; }
+});
 test('/ichi leads to the table that is already on in the group', async () => {
   const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [], sent = 0;
   globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: m === 'sendMessage' ? ++sent : 0 } }) }; };

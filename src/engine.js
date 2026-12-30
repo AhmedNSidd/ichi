@@ -155,7 +155,7 @@ export function apply(s, pid, a, rand = Math.random, hold = false) {
 }
 
 // Somebody left, or does not answer: the cards go under the pile and the others play on.
-export function drop(s, pid, rand = Math.random, why = 'away') { // why: 'left' or 'away'
+export function drop(s, pid, rand = Math.random, why = 'away') { // why: 'left', 'away' or 'slow' (there, but did not play)
   const me = s.players[pid], ev = [{ t: 'out', p: pid, why }];
   if (me.gone || s.winner !== null) return [];
   s.draw.unshift(...shuffle(me.hand, rand)); me.hand = []; me.gone = why; me.called = false;

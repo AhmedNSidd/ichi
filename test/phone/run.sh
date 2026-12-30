@@ -11,4 +11,4 @@ if [ $# -gt 0 ]; then for t in "$@"; do one "$t" & done; wait; exit; fi
 one solo & one two & one party & one line & one open & wait
 one monkey 3 & one monkey 6 & one watch & one stuck & one down & one stale & wait
 one face & one update & one path & one renew & one kb3 & one gest3 & one side & wait
-one looks s,m,l & one looks w,t & one chappal & wait
+one looks s,m,l & one looks w,t & one chappal & one nudge & wait

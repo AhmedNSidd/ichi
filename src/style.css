@@ -49,7 +49,7 @@ button:focus-visible, .card:focus-visible { outline: 3px solid var(--text); outl
 #mute { margin-left: auto; } #table.tg #leave { display: none; }
 #bar svg { width: 20px; height: 20px; }
 #act { position: absolute; left: 0; right: 0; z-index: 55; display: flex; justify-content: center; align-items: center; gap: 10px; height: 48px; pointer-events: none; }
-#say { font: 700 17px/1 var(--ui); }
+#say { font: 700 17px/1 var(--ui); } #say.two { font-size: 14px; line-height: 1.2; white-space: pre; text-align: center; }
 .pill { pointer-events: auto; font: 800 19px/1 var(--ui); padding: 13px 20px 14px; border-radius: 24px; background: var(--text); color: var(--bg); transition: transform .1s, box-shadow .1s; }
 .pill:active { opacity: .8; }
 [hidden] { display: none !important; }

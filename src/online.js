@@ -62,7 +62,7 @@ function door(code) {
 }
 
 function table(code) {
-  let who = { seats: [] }, seq = -1, view = null, ends = 0, unread = 0, waiting = false, lost = false;
+  let who = { seats: [] }, seq = -1, view = null, ends = 0, unread = 0, waiting = false, lost = false, hops = 0, was = 0;
   const pidOf = (id) => (s ? s.players.findIndex((p) => p.id === id) : -1);
   const take = (v) => { view = v; ends = v.left === null ? Infinity : performance.now() + v.left; v.players[0].real = v.players[0].name; v.players[0].name = 'You'; };
   const send = (what, body) => post(`${code}/${what}`, body);
@@ -104,7 +104,7 @@ function table(code) {
     deal(m) { seq = m.seq; waiting = false; take(m.view); clear(); $('lobby').hidden = $('rules').hidden = $('tip').hidden = true; $('emotes').hidden = $('aim').hidden = true; if (document.hidden) return rebuild(); chain = start(view); place(); away(); },
     ev(m) {
       const played = s && !s.watch; seq = m.seq; take(m.view); s = view; waiting = false;
-      if (played && s.watch) { toast('You were away, so you’re out of this round'); place(); }
+      if (played && s.watch) { toast(`You ${s.players[ME].gone === 'slow' ? 'took too long' : 'were away'}, so you’re out of this round`); place(); }
       // Back from another app: show how things stand, not everything that happened meanwhile.
       if (document.hidden || running > 6) { if (s.turn === ME && s.winner === null && m.ev.some((x) => x.t === 'turn')) sfx.play('turn'); return rebuild(); }
       if (picking && (s.turn !== ME || s.winner !== null)) { picking = null; $('pick').hidden = true; }
@@ -293,11 +293,15 @@ function table(code) {
   vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
 
   // ---------- your moves ----------
-  function clock() { // only speaks up when you are running out of time
+  function clock() { // speaks up when time is running out: at 15 and at 5 seconds your cards hop. On the last chance it says so all the time.
     const mine = s && s.winner === null && s.turn === ME && ready(), n = Math.ceil((ends - performance.now()) / 1000);
     waitText();
-    $('chatturn').textContent = mine ? 'Your turn' : '';
-    if (mine && n <= 10 && !(s.watch)) $('say').textContent = `Your turn · ${Math.max(0, n)}`;
+    const text = !mine || s.watch ? '' : (s.last ? 'Play or you’re out' : 'Your turn') + (n <= 15 ? ` · ${Math.max(0, n)}` : '');
+    $('chatturn').textContent = text;
+    const beside = s?.last && ['call', 'catch', 'keep'].some((x) => !$(x).hidden); $('say').className = beside ? 'two' : ''; // two short lines next to a button
+    if (text && (s.last || n <= 15)) $('say').textContent = beside ? text.replace('or ', 'or\n') : text;
+    if (!text || n > was + 1) hops = 0; // another turn
+    was = n; const due = !text || n > 15 ? 0 : n > 5 ? 1 : 2; if (due > hops) { hops = due; nudge(); }
   }
   const tick = setInterval(() => { clock(); listen(26000); }, 500);
   function move(a) {

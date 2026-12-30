@@ -235,7 +235,7 @@ const SHOW = {
   },
   async out({ p, why }) { // left, or did not answer: the cards go back under the pile
     const a = pilePos(); sfx.play('shuffle'); stackBadge();
-    if (p !== ME) { say(p, why === 'left' ? 'Left' : 'Away'); seats[p].classList.add('gone'); seats[p].classList.remove('on', 'one'); }
+    if (p !== ME) { say(p, why === 'left' ? 'Left' : why === 'slow' ? 'Too slow' : 'Away'); seats[p].classList.add('gone'); seats[p].classList.remove('on', 'one'); }
     for (const el of hands[p].splice(0)) { put(el, { x: a.x, y: a.y, r: 0, s: p === ME ? 0.6 : 0.32, z: 9 }, { dur: 420 }); setTimeout(() => el.remove(), 400); }
     counts(); await still(560);
   },
@@ -272,6 +272,10 @@ function controls() {
 }
 
 // ---------- your moves ----------
+function nudge() { // time is running out: your cards hop, with a knock
+  sfx.play('knock');
+  if (!calm && !drag && !picking) hands[ME].forEach((el, i) => el.firstChild.animate([{ transform: 'none' }, { transform: 'translateY(-16px)', offset: 0.4 }, { transform: 'none' }], { duration: 340, delay: i * 28, easing: 'ease-in-out' }));
+}
 function refuse(el) {
   sfx.play('no');
   el?.firstChild.animate([0, -7, 7, -4, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 240 });
@@ -394,7 +398,7 @@ function finish() {
   const rows = s.players.slice(s.guest ? 1 : 0).map((p) => ({ ...p, won: p.wins })).sort((x, y) => y.won - x.won);
   // Won because nobody else was left: say so, or it looks like a mistake.
   const all = s.players.filter((p, i) => i || !s.guest), out = all.filter((p) => p.gone);
-  const why = out.length < all.length - 1 ? '' : all.length > 2 ? 'Everybody else is out' : out[0] === s.players[ME] ? 'You were away too long' : nice(out[0].name) + (out[0].gone === 'left' ? ' left' : ' was away too long');
+  const why = out.length < all.length - 1 ? '' : all.length > 2 ? 'Everybody else is out' : out[0] === s.players[ME] ? (out[0].gone === 'slow' ? 'You took too long' : 'You were away too long') : nice(out[0].name) + ({ left: ' left', slow: ' took too long' }[out[0].gone] || ' was away too long');
   $('over').innerHTML = `<h2${name.length > 10 && w !== ME ? ' class="long"' : ''}>${w === ME ? 'You win!' : nice(name) + ' wins'}</h2>${why && `<p>${why}</p>`}<ol>${rows.map((p) => `<li data-id="${p.id ?? ''}"><u>${face(p)}</u><b>${esc(p.name)}</b><span>${p.won} ${p.won === 1 ? 'win' : 'wins'}</span></li>`).join('')}</ol><button class="go" id="again">Rematch</button><button class="plain" id="change">Change players</button>`;
   $('over').hidden = false;
   $('over').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });

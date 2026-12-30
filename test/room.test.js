@@ -75,8 +75,28 @@ test('who does not answer misses one turn, and the next time is out of the round
   const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 3); room.deal(ps[0].key); const s = room.s;
   const quiet = () => { s.turn = 1; s.pending = 0; s.drawn = null; s.open = null; s.color = 'r'; s.players[1].hand = [{ id: 910, c: 'b', v: '8' }, { id: 911, c: 'y', v: '7' }, { id: 912, c: 'g', v: '6' }]; s.discard.push({ id: 913, c: 'r', v: '1' }); room.showing = room.since = room.began = Date.now(); room.schedule(); };
   quiet(); await sleep(80); assert.equal(s.turn, 1, 'still time to think'); await sleep(75); assert.equal(s.players[1].gone, undefined); assert.notEqual(s.turn, 1); assert.ok(room.table[1].missed);
-  quiet(); await sleep(75); assert.equal(s.players[1].gone, 'away'); assert.equal(room.phase, 'playing'); assert.notEqual(s.turn, 1);
+  quiet(); assert.equal(room.view(room.table[1]).last, true); assert.equal(room.view(room.table[0]).last, false);
+  await sleep(75); assert.equal(s.players[1].gone, 'slow'); assert.equal(room.phase, 'playing'); assert.notEqual(s.turn, 1);
   room.close();
+});
+
+test('between two people there is one chance more, also with computers at the table', async () => {
+  for (const bots of [0, 1]) {
+    const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 2), late = []; room.open(ps[1].key, { send: (m) => m.t === 'late' && late.push(m.last) }); if (bots) room.bot(true); room.deal(ps[0].key); const s = room.s;
+    const quiet = () => { s.turn = 1; s.pending = 0; s.drawn = null; s.open = null; s.color = 'r'; s.players[1].hand = [{ id: 910, c: 'b', v: '8' }, { id: 911, c: 'y', v: '7' }, { id: 912, c: 'g', v: '6' }]; s.discard.push({ id: 913, c: 'r', v: '1' }); room.showing = room.since = room.began = Date.now(); room.schedule(); };
+    quiet(); assert.ok(room.view(room.table[1]).left > 110); await sleep(150); assert.equal(room.table[1].missed, 1);
+    quiet(); assert.ok(room.view(room.table[1]).left <= 40); assert.equal(room.view(room.table[1]).last, false); await sleep(65); assert.equal(room.table[1].missed, 2); assert.equal(s.players[1].gone, undefined); assert.deepEqual(late, [false, true]);
+    quiet(); assert.equal(room.view(room.table[1]).last, true); await sleep(65); assert.equal(s.players[1].gone, 'slow'); assert.equal(room.phase === 'over', !bots); room.close();
+  }
+});
+
+test('a closed page: more time between two people, but no extra chance', async () => {
+  for (const [n, first, again] of [[2, 120, 40], [3, 60, 20]]) {
+    const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, n); room.deal(ps[0].key); const s = room.s, seat = room.table[1];
+    const left = (missed) => { seat.streams.clear(); seat.missed = missed; s.turn = 1; s.pending = 0; s.drawn = null; room.showing = room.since = room.began = seat.since = Date.now(); return room.view(seat).left; };
+    assert.ok(Math.abs(left(0) - first) <= 3); assert.equal(room.final(seat), false); assert.ok(Math.abs(left(1) - again) <= 3); assert.equal(room.final(seat), true);
+    room.schedule(); await sleep(again + 40); assert.equal(s.players[1].gone, 'away'); room.close();
+  }
 });
 
 test('one move of your own and you are back in', async () => {

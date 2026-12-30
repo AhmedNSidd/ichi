@@ -4,9 +4,10 @@ import { newGame, apply, think, drop } from './engine.js';
 export const EMOTES = ['😂', '😭', '🤬', '😳', '🤯', '😱', '😎', '😈', '🥱', '👏', '💀', '🤡', '🫠', '🫣', '🤪', '🥳', '🍿'], CHAPPAL = '🩴'; // the chappal is thrown at somebody
 export const MAX = 7;
 const CREW = ['Moss', 'Juno', 'Pip', 'Otis', 'Wren', 'Bo'];
-// Nobody waits long for somebody who is not there: miss one turn and it is played for you, miss the next and you are out of the round.
-// [on the page, page closed], in ms. After a missed turn there is less time.
-const TURN = [30000, 15000], AGAIN = [10000, 5000], CATCH = 2000, REMATCH = 30000, GRACE = 15000;
+// Nobody waits long for somebody who is not there: a missed turn is played for you, the next one in a row puts you out of the round.
+// Between two people nobody else is held up, so whoever is still on the page may miss one more, and a closed page gets more time.
+// [on the page, page closed, page closed between two people], in ms. After a missed turn there is less time.
+const TURN = [30000, 15000, 30000], AGAIN = [10000, 5000, 10000], CATCH = 2000, REMATCH = 30000, GRACE = 15000;
 // How long the players' screens need to show something, so that computer players do not run ahead of them.
 const SHOWS = { play: 500, stack: 260, reverse: 380, skip: 420, shuffle: 460, call: 380, caught: 620, win: 900, out: 620 };
 const lasts = (ev) => ev.reduce((n, e) => n + (e.t === 'draw' ? (e.cards.length > 1 ? e.cards.length * 105 + 260 : 190) : SHOWS[e.t] || 0), 0);
@@ -91,6 +92,7 @@ export class Room {
       discard: s.discard.slice(-1), color: s.color, dir: s.dir, pending: s.pending,
       turn: turn(s.turn), open: turn(s.open), winner: turn(s.winner), drawn: s.turn === me ? s.drawn : null,
       left: Math.max(0, this.until() - Date.now()), // no limit arrives as null
+      last: s.turn === me && s.winner === null && this.final(seat), // play now or be out
 
     };
   }
@@ -194,12 +196,15 @@ export class Room {
   }
   // The clock is there for whoever is waiting. With only computers around nobody is, so there is none.
   get free() { return this.seats.filter((x) => !x.bot && this.here(x)).length < 2; }
+  get duo() { return this.table.filter((x) => !x.bot && this.active(x)).length < 3; }
+  // Would missing this turn put them out of the round? Only if somebody is waiting for them.
+  final(seat) { return !seat.bot && (seat.missed || 0) + 1 >= (this.duo && this.here(seat) ? 3 : 2) && this.seats.some((x) => x !== seat && !x.bot && this.here(x)); }
   // Until when the player whose turn it is may think.
   until() {
     const seat = this.table[this.s.turn], here = this.here(seat);
     if (here && !seat.bot && this.free) return Infinity;
     const time = seat.missed ? AGAIN : TURN, k = this.k; // a connection that comes and goes cannot stretch a turn forever
-    return Math.min(Math.max(this.since, here ? 0 : seat.since) + time[here ? 0 : 1] * k, this.began + (time[0] + GRACE) * k);
+    return Math.min(Math.max(this.since, here ? 0 : seat.since) + time[here ? 0 : this.duo ? 2 : 1] * k, this.began + (time[0] + GRACE) * k);
   }
   schedule() {
     clearTimeout(this.turnT);
@@ -214,13 +219,13 @@ export class Room {
     this.turnT = setTimeout(() => {
       if (this.s !== s || this.phase !== 'playing') return;
       const p = s.turn, me = s.players[p];
-      if (!seat.bot && seat.missed && this.seats.some((x) => x !== seat && !x.bot && this.here(x))) return this.out(p, 'away'); // somebody is waiting for them
+      if (this.final(seat)) return this.out(p, this.here(seat) ? 'slow' : 'away');
       const go = () => {
         const a = think(s, p, this.rand);
         if (a.t === 'play' && me.hand.length === 2 && !me.called && this.rand() < 0.8) this.act(p, { t: 'call' });
         this.act(p, a);
       };
-      if (!seat.bot) { seat.missed = 1; this.tell(seat, { t: 'late', last: this.seats.some((x) => x !== seat && !x.bot && this.here(x)) }); }
+      if (!seat.bot) { seat.missed = (seat.missed || 0) + 1; this.tell(seat, { t: 'late', last: this.final(seat) }); }
       go();
       if (!seat.bot && this.s === s && s.winner === null && s.turn === p) go(); // it drew a card that fits: that is still the same turn
     }, wait);

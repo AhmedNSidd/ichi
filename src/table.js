@@ -127,7 +127,6 @@ function ring() { const flip = s && s.dir < 0 ? -1 : 1; $('ring').style.transfor
 const FACES = { '😂': '1f602', '😭': '1f62d', '😡': '1f621', '😳': '1f633', '🤯': '1f92f', '😎': '1f60e', '😈': '1f608', '🥱': '1f971', '👏': '1f44f', '💀': '1f480' };
 const films = {};
 const film = (e) => (films[e] ||= fetch(`e/${FACES[e]}.webp`).then((r) => { if (!r.ok) throw 0; return r.blob(); }).catch(() => { delete films[e]; return null; }));
-const roll = () => Object.keys(FACES).forEach(film);
 async function emote(pid, e, ms = 2700) {
   if (!s || !s.players[pid]) return;
   const mine = gen, blob = await Promise.race([film(e), sleep(900)]); if (mine !== gen || !s) return;

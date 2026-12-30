@@ -10,5 +10,5 @@ if [ $# -gt 0 ]; then for t in "$@"; do one "$t" & done; wait; exit; fi
 (cd "$I" && node build.js && npm test 2>&1 | grep -E '^(✖|not ok|(ℹ|#) (pass|fail))'; node test/fuzz.mjs 2500 $RANDOM)
 one solo & one two & one party & one line & one open & wait
 one monkey 3 & one monkey 6 & one watch & one stuck & one down & one stale & wait
-one update & one path & one renew & one kb3 & one gest3 & one side & wait
+one face & one update & one path & one renew & one kb3 & one gest3 & one side & wait
 one looks s,m,l & one looks w,t & wait

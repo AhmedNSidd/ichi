@@ -6,7 +6,7 @@ const font = (name, f, w) => `@font-face{font-family:'${name}';font-weight:${w};
 const wrap = (f, names) => `const {${names}}=(()=>{${strip(f)}\nreturn {${names}}})();`;
 const engine = 'playable,canPlay,top';
 const art = 'HEX,NAME,front,BACK,STROKE,ORDER4,BRIGHT';
-const snd = `const sfx=(()=>{${strip('sound.js')}\nreturn {play,buzz,unlock,setMuted,get muted(){return muted}}})();`;
+const snd = `const sfx=(()=>{${strip('sound.js')}\nreturn {play,unlock,setMuted,get muted(){return muted}}})();`;
 const js = [wrap('engine.js', engine), wrap('art.js', art), snd, strip('table.js'), strip('online.js')].join('\n');
 const css = font('Figtree', 'figtree', '500 800') + read('src/style.css', 'utf8');
 mkdirSync('dist', { recursive: true });

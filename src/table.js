@@ -185,7 +185,7 @@ const SHOW = {
     await still(p === ME ? 205 : 320);
     heap.push(el); heap.forEach((e, i) => { e.style.zIndex = 20 + i; });
     while (heap.length > 5) heap.shift().remove();
-    sfx.play('slap'); sfx.buzz(big ? 25 : 10);
+    sfx.play('slap');
     if (card.c === 'w') { el.querySelector('.front').innerHTML = front(card, color); sfx.play('color'); }
     await still(big ? 160 : 90);
   },
@@ -198,18 +198,18 @@ const SHOW = {
     for (const c of got) {
       const el = makeCard(p === ME ? c : null);
       put(el, { ...(p === ME && taken ? taken : { x: a.x - 3.6, y: a.y - 6.6 }), r: 0, s: 1, z: 57 }); el.getBoundingClientRect(); taken = null;
-      hands[p].push(el); sfx.play('draw'); if (p === ME) sfx.buzz(8);
+      hands[p].push(el); sfx.play('draw');
       if (p === ME) layHand(360, OUT); else { layRival(p, 360); }
       counts(); await still(many ? 105 : 190);
     }
-    if (many) { if (p === ME) { sfx.buzz([20, 40, 20]); } await still(260); }
+    if (many) await still(260);
   },
   async shuffle() { sfx.play('shuffle'); while (heap.length > 1) heap.shift().remove(); stock.forEach((el, i) => el.firstChild.animate([{ transform: 'none' }, { transform: `translateX(${i % 2 ? 26 : -26}px) rotate(${i % 2 ? 9 : -9}deg)` }, { transform: 'none' }], { duration: 230, iterations: 2 })); await still(460); },
   async call({ p }) { sfx.play('call'); say(p, 'Ichi!'); await still(380); },
   async caught({ p, by }) { sfx.play('caught'); say(by, by === ME ? 'You caught ' + nice(s.players[p].name) + '!' : p === ME ? 'Caught you!' : 'Caught ' + nice(s.players[p].name) + '!'); await still(620); },
   async turn({ p }) {
     seats.forEach((e, i) => e && e.classList.toggle('on', i === p));
-    if (p === ME) { sfx.play('turn'); sfx.buzz(15); }
+    if (p === ME) sfx.play('turn');
   },
   async out({ p, why }) { // left, or did not answer: the cards go back under the pile
     const a = pilePos(); sfx.play('shuffle'); stackBadge();
@@ -251,7 +251,7 @@ function controls() {
 
 // ---------- your moves ----------
 function refuse(el) {
-  sfx.play('no'); sfx.buzz([12, 30, 12]);
+  sfx.play('no');
   el?.firstChild.animate([0, -7, 7, -4, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 240 });
 }
 function playCard(el, back) {
@@ -291,7 +291,7 @@ T.addEventListener('pointermove', (e) => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.far = Math.max(drag.far, Math.hypot(dx, dy));
   if (!drag.on && dy < -26 && (Math.abs(dy) > Math.abs(e.clientX - (drag.lx ?? drag.x)) || dy < -60)) { drag.on = true; drag.el = hands[ME][lift]; }
-  if (!drag.on) { const i = at(e.clientX); if (i !== lift && Math.abs(dx) > 8) { lift = i; drag.el = hands[ME][i]; drag.lx = e.clientX; sfx.play('tick'); sfx.buzz(4); layHand(130, OUT); } return; }
+  if (!drag.on) { const i = at(e.clientX); if (i !== lift && Math.abs(dx) > 8) { lift = i; drag.el = hands[ME][i]; drag.lx = e.clientX; sfx.play('tick'); layHand(130, OUT); } return; }
   if (!hands[ME].includes(drag.el)) return;
   const up = e.clientY < handY() - H * 0.78, ok = ready() && s.turn === ME && canPlay(s, ME, drag.el.card);
   drag.up = up; drag.el.classList.toggle('armed', up && ok);

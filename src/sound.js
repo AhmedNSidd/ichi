@@ -43,4 +43,3 @@ const SOUND = {
   shuffle() { for (let i = 0; i < 9; i++) hiss(i * 0.045, 0.05, { f: 1800 + i * 160, vol: 0.18 }); },
 };
 export function play(name) { if (!muted && ctx && ctx.state === 'running') try { SOUND[name](); } catch {} }
-export function buzz(p) { try { navigator.vibrate?.(p); } catch {} }

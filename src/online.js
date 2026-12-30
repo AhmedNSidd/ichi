@@ -111,7 +111,7 @@ function table(code) {
       perform(m.ev); drawing = false;
     },
     emote({ id, e }) {
-      const p = pidOf(id); sfx.play('tick'); if (p >= 0) { emote(p, e); sfx.buzz(12); }
+      const p = pidOf(id); sfx.play('tick'); if (p >= 0) emote(p, e);
     },
     chat({ m }) {
       line(m); if (m.id === who.me) return;

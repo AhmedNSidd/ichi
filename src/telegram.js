@@ -1,6 +1,7 @@
 // Telegram: who is playing (signed by Telegram, so nobody can pretend) and the bot that hands out tables.
 import { createHmac, timingSafeEqual, randomInt } from 'node:crypto';
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+import { MAX } from './room.js';
 setDefaultAutoSelectFamilyAttemptTimeout(3000); // Node gives up on an address after 250 ms, too short for Telegram from here
 const mac = (key, text) => createHmac('sha256', key).update(text).digest();
 const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -56,7 +57,7 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   // A code for the group a table was sent to, so that groups can be counted without knowing them. '' when it was opened anywhere else.
   const where = (code) => { const c = posts.get(code)?.refs.find((r) => r.chat_id)?.chat_id; return c ? mac(token, 'group ' + c).toString('hex').slice(0, 12) : ''; };
   const save = () => [...posts].map(([code, { by, refs, shown }]) => [code, { by, refs, shown }]);
-  const post = (code, by) => { if (!posts.has(code)) { if (posts.size > 500) posts.delete(posts.keys().next().value); posts.set(code, { by, refs: [], room: null }); } return posts.get(code); };
+  const post = (code, by) => { if (!posts.has(code)) { if (posts.size > 500) posts.delete(posts.keys().next().value); posts.set(code, { by, refs: [], room: null, made: Date.now() }); } return posts.get(code); };
   const look = (code) => {
     const p = posts.get(code), c = caption(p?.by, p?.room);
     return { text: c.text, parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: c.button, url: `https://t.me/${me}?startapp=${code}` }]] } };
@@ -76,10 +77,12 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   // Telegram allows about 20 changes a minute in a group, so quick changes are taken together.
   function changed(room) {
     const p = posts.get(room.code); if (!p) return;
-    p.room = room; if (!p.t && p.refs.length) p.t = setTimeout(refresh, Math.max(1200, (p.at || 0) + 4000 - Date.now()), room.code);
+    p.room = room; if (!p.t && p.refs.length) p.t = setTimeout(refresh, Math.max(1200, (p.at || 0) + 4000 * p.refs.length - Date.now()), room.code);
   }
   function closed(code) { const p = posts.get(code); if (p && p.room?.phase !== 'over') { p.room = null; p.t ||= setTimeout(refresh, 100, code); } } // everybody went away long ago
-  const keep = (code, by, ref) => { const p = post(code, by); p.refs.push(ref); if (p.room) changed(p.room); else p.shown = look(code).text + look(code).reply_markup.inline_keyboard[0][0].text; };
+  // One group, one table: whoever sends /ichi while friends sit at a table, or right after somebody else did, gets that table. A full one stays among itself.
+  const going = (chat) => [...posts].findLast(([, p]) => p.refs.some((r) => r.chat_id === chat) && (p.room ? p.room.anyone && p.room.seats.filter((x) => !x.out).length < MAX : Date.now() - p.made < 180000))?.[0];
+  const keep = (code, by, ref) => { const p = post(code, by); p.refs.push(ref); if (p.room) { p.shown = ''; changed(p.room); } else p.shown = look(code).text + look(code).reply_markup.inline_keyboard[0][0].text; };
   const article = (code) => { const { text, reply_markup, ...rest } = look(code); return { type: 'article', id: code, title: 'Play Ichi', description: 'Send a table to this chat', thumbnail_url: page + 'icon.png', thumbnail_width: 512, thumbnail_height: 512, input_message_content: { message_text: text, ...rest }, reply_markup }; };
   async function news(u) {
     if (u.inline_query) { const code = chatTable(); post(code, u.inline_query.from.first_name); return api('answerInlineQuery', { inline_query_id: u.inline_query.id, cache_time: 0, is_personal: true, results: [article(code)] }); }
@@ -88,7 +91,7 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
     if (!word || (word[2] && word[2].toLowerCase() !== me.toLowerCase())) return;
     if (m.chat.type !== 'private') {
       if (!['play', 'ichi'].includes(word[1].toLowerCase()) && !(word[1] === 'start' && /start(@\w+)? play$/i.test(m.text))) return; // "/start play" is what Telegram sends for the "add me to your group" link. /play stays for groups that know it, but other game bots have one too
-      const code = chatTable(), by = m.from?.first_name; post(code, by);
+      const code = going(m.chat.id) || chatTable(), by = m.from?.first_name; post(code, by);
       const sent = await api('sendMessage', { chat_id: m.chat.id, message_thread_id: m.is_topic_message ? m.message_thread_id : undefined, ...look(code) });
       return keep(code, by, { chat_id: m.chat.id, message_id: sent.message_id });
     }

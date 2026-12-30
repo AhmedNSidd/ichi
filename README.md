@@ -14,7 +14,7 @@
 
 ## Playing
 
-Add [@playichibot](https://t.me/playichibot) to your group and send `/ichi`. Everybody who taps the button lands at the same table, right inside Telegram. The message in the group keeps itself up to date: who sits there, who is playing, who won.
+Add [@playichibot](https://t.me/playichibot) to your group and send `/ichi`. Everybody who taps the button lands at the same table, right inside Telegram. Sending `/ichi` again while friends sit there leads to that table too. The message in the group keeps itself up to date: who sits there, who is playing, who won.
 
 - 2 to 7 people, and computer players to fill the table or to play alone
 - Come in the middle of a round and you watch, then you're in the next one

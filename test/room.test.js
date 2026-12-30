@@ -250,6 +250,21 @@ test('in a group /ichi and /play start a game, and other games are left alone', 
     await bot.stop();
   } finally { globalThis.fetch = real; }
 });
+test('/ichi leads to the table that is already on in the group', async () => {
+  const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [], sent = 0;
+  globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: m === 'sendMessage' ? ++sent : 0 } }) }; };
+  let bot; const rooms = [], table = (code, n) => { const r = new Room(code, { k: 0.01 }); r.onchange = bot.changed; rooms.push(r); return sit(r, n); };
+  try {
+    bot = startBot({ token: 't', page: 'https://x/', log() {} }); await sleep(60);
+    const ichi = async (chat) => { calls.length = 0; news = [{ update_id: 1, message: { text: '/ichi', chat: { id: chat, type: 'group' }, from: { first_name: 'Ann' } } }]; await sleep(90); return calls.find((c) => c[0] === 'sendMessage')[1].reply_markup.inline_keyboard[0][0].url.split('=')[1]; };
+    const a = await ichi(-5); assert.equal(await ichi(-5), a, 'two friends at the same moment'); assert.notEqual(await ichi(-6), a, 'another group');
+    const two = table(a, 2); assert.equal(await ichi(-5), a, 'friends are waiting there');
+    calls.length = 0; await sleep(1500); assert.deepEqual([...new Set(calls.filter((c) => c[0] === 'editMessageText').map((c) => c[1].message_id))], [1, 2, 4], 'every message about the table is kept up to date');
+    rooms[0].deal(two[0].key); assert.equal(await ichi(-5), a, 'a round is going on');
+    two.forEach((p) => p.off()); const b = await ichi(-5); assert.notEqual(b, a, 'everybody has gone');
+    table(b, 7); assert.notEqual(await ichi(-5), b, 'no chair is free');
+  } finally { rooms.forEach((r) => r.close()); await bot?.stop(); globalThis.fetch = real; }
+});
 test('after an update the message in the group is still kept up to date', async () => {
   const { startBot } = await import('../src/telegram.js'), real = globalThis.fetch, calls = []; let news = [];
   globalThis.fetch = async (url, o) => { const m = url.split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]); if (m === 'getUpdates') { const r = news; news = []; if (!r.length) await sleep(20); return { json: async () => ({ ok: true, result: r }) }; } return { json: async () => ({ ok: true, result: m === 'getMe' ? { username: 'testbot' } : { message_id: 7 } }) }; };

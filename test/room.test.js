@@ -90,9 +90,10 @@ test('between two people there is no clock, on the page or away, also with compu
   }
 });
 
-test('two people who both went away do not hold up somebody who is watching forever', async () => {
-  const room = new Room('x', { rand: rng(8), k: 0.001 }), ps = sit(room, 2), key = 'w'.repeat(24); room.deal(ps[0].key); room.showing = room.since = room.began = Date.now(); room.join(key, 'W'); room.open(key, { send() {} });
-  ps[0].off(); await sleep(160); assert.equal(room.phase, 'playing'); ps[1].off(); await sleep(60); assert.equal(room.phase, 'playing', 'two minutes to come back'); await sleep(120); assert.equal(room.phase, 'over'); room.close();
+test('two people who are both away find their round as it was, also when somebody watched meanwhile', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.0005 }), ps = sit(room, 2), key = 'w'.repeat(24); room.deal(ps[0].key); room.join(key, 'W'); room.open(key, { send() {} });
+  const before = JSON.stringify(room.s); ps[0].off(); ps[1].off(); await sleep(200); assert.equal(room.phase, 'playing'); assert.equal(JSON.stringify(room.s), before);
+  room.leave(key); assert.equal(room.phase, 'playing'); room.open(ps[0].key, { send() {} }); assert.equal(JSON.stringify(room.s), before); room.close();
 });
 
 test('the clock stops as soon as only two people are left in the round', async () => {

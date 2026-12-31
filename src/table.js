@@ -10,7 +10,7 @@ const T = $('table'), cards = $('cards'), seatsEl = $('seats'), fx = $('fx'), pi
 let W = 80, H = 120, vw = 0, vh = 0, safeB = 0, mid = { x: 0, y: 0 };
 let online = null; // the table of real people, see online.js
 let s = null, gen = 0, chain = Promise.resolve(), running = 0;
-let warnAt = 0, hands = [], heap = [], stock = [], seats = [], lift = -1, drag = null, picking = null, pickedAt = 0;
+let warnAt = 0, hands = [], heap = [], stock = [], seats = [], lift = -1, drag = null, fly = null, flyAt = 0, picking = null, pickedAt = 0;
 
 // ---------- cards on the table ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -90,7 +90,7 @@ function layHand(dur = 260, ease = SPRING) {
     el.classList.toggle('dim', mine && !ok);
     el.setAttribute('role', 'button'); el.tabIndex = ok ? 0 : -1;
     el.setAttribute('aria-label', label(el.card));
-    if (drag && drag.el === el && drag.on) return;
+    if (drag && drag.el === el && drag.on || el === fly) return;
     let y = handY() - (ok ? 12 : 0), x = x0 + i * gap, sc = 1;
     if (i === lift) { y -= 24; sc = 1.06; }
     else if (lift >= 0 && gap < W * 0.6) x += Math.sign(i - lift) * Math.max(0, 15 - Math.abs(i - lift) * 4);
@@ -202,16 +202,16 @@ function stackBadge() {
 // ---------- showing what happened ----------
 const SHOW = {
   async play({ p, card, color }) {
-    let el;
-    if (p === ME) { el = hands[ME].find((e) => e.card.id === card.id); hands[ME].splice(hands[ME].indexOf(el), 1); el.classList.remove('mine', 'dim', 'armed'); el.removeAttribute('role'); el.tabIndex = -1; lift = -1; }
+    let el, there = false; // your own card lies on the pile already
+    if (p === ME) { el = hands[ME].find((e) => e.card.id === card.id); hands[ME].splice(hands[ME].indexOf(el), 1); el.classList.remove('mine', 'dim', 'armed'); el.removeAttribute('role'); el.tabIndex = -1; lift = -1; there = el === fly; fly = null; }
     else { el = hands[p].splice(Math.floor(hands[p].length / 2), 1)[0]; el.classList.remove('tiny'); setFace(el, card); }
     const d = heapPos(), big = /\D/.test(card.v);
-    el.off = { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2 };
+    if (!there) el.off = { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2 };
     if (p !== ME) requestAnimationFrame(() => el.classList.add('up'));
-    put(el, { x: d.x + el.off.x, y: d.y + el.off.y, r: Math.random() * 7 - 3.5, s: 1, z: 58 }, { dur: p === ME ? 270 : 400, hop: p === ME ? 6 : 10 });
+    if (!there) put(el, { x: d.x + el.off.x, y: d.y + el.off.y, r: Math.random() * 7 - 3.5, s: 1, z: 58 }, { dur: p === ME ? 270 : 400, hop: p === ME ? 6 : 10 });
     p === ME ? layHand() : layRival(p);
     counts();
-    await still(p === ME ? 205 : 320);
+    await still(there ? Math.max(0, 205 - (performance.now() - flyAt)) : p === ME ? 205 : 320);
     heap.push(el); heap.forEach((e, i) => { e.style.zIndex = 20 + i; });
     while (heap.length > 5) heap.shift().remove();
     sfx.play('slap');
@@ -289,8 +289,18 @@ function refuse(el) {
 }
 function playCard(el, back) {
   if (!ready() || s.turn !== ME || !canPlay(s, ME, el.card)) { refuse(el); lift = -1; layHand(); return; }
-  if (el.card.c !== 'w') { act(ME, { t: 'play', card: el.card.id }); return; }
+  if (el.card.c !== 'w') return lay(el);
   pickColor(el);
+}
+// Your card goes to the pile at once, not only when the server has answered: on a slow line it would hang in the air where you let go.
+// If the server says no, it comes back to your hand (see `move` in online.js).
+function lay(el, color) {
+  lift = -1;
+  if (ready() && s.turn === ME && act(ME, { t: 'play', card: el.card.id, color })) {
+    const d = heapPos(); fly = el; flyAt = performance.now(); el.off = { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2 };
+    put(el, { x: d.x + el.off.x, y: d.y + el.off.y, r: Math.random() * 7 - 3.5, s: 1, z: 58 }, { dur: 270, hop: 6 });
+  }
+  layHand();
 }
 function pickColor(el) {
   picking = el; pickedAt = performance.now(); const d = $('pick'); d.innerHTML = ''; d.hidden = false; lift = -1;
@@ -301,7 +311,7 @@ function pickColor(el) {
     b.innerHTML = `<svg viewBox="0 33 100 30" aria-hidden="true" fill="${BRIGHT[c]}">${STROKE}</svg>`; b.setAttribute('aria-label', NAME[c]);
     b.style.transform = `translateY(${(i - 1.5) * 74}px)`;
     b.firstChild.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], { duration: 240, delay: i * 45, fill: 'backwards', easing: 'cubic-bezier(.4,0,.2,1)' });
-    b.onclick = (e) => { e.stopPropagation(); if (tooSoon()) return; picking = null; d.hidden = true; act(ME, { t: 'play', card: el.card.id, color: c }); };
+    b.onclick = (e) => { e.stopPropagation(); if (tooSoon()) return; picking = null; d.hidden = true; lay(el, c); };
     d.append(b);
   });
 }
@@ -313,7 +323,8 @@ const at = (x) => { const { n, gap, x0 } = fan(); return n < 2 ? 0 : Math.max(0,
 T.addEventListener('pointerdown', (e) => {
   sfx.unlock();
   const el = e.target.closest?.('.card.mine');
-  if (!el || drag || picking || !s || s.winner !== null) return;
+  if (drag && e.isPrimary) release({ pointerId: drag.id }, true); // the phone never said that the last finger went up
+  if (!el || el === fly || drag || picking || !s || s.winner !== null) return;
   const i = hands[ME].indexOf(el), was = lift;
   lift = i; drag = { id: e.pointerId, el, x: e.clientX, y: e.clientY, far: 0, on: false, was };
   try { T.setPointerCapture(e.pointerId); } catch {}
@@ -325,14 +336,14 @@ T.addEventListener('pointermove', (e) => {
   drag.far = Math.max(drag.far, Math.hypot(dx, dy));
   if (!drag.on && dy < -26 && (Math.abs(dy) > Math.abs(e.clientX - (drag.lx ?? drag.x)) || dy < -60)) { drag.on = true; drag.el = hands[ME][lift]; }
   if (!drag.on) { const i = at(e.clientX); if (i !== lift && Math.abs(dx) > 8) { lift = i; drag.el = hands[ME][i]; drag.lx = e.clientX; sfx.play('tick'); layHand(130, OUT); } return; }
-  if (!hands[ME].includes(drag.el)) return;
+  if (!hands[ME].includes(drag.el) || drag.el === fly) return;
   const up = e.clientY < handY() - H * 0.78, ok = ready() && s.turn === ME && canPlay(s, ME, drag.el.card);
   drag.up = up; drag.el.classList.toggle('armed', up && ok);
   put(drag.el, { x: e.clientX, y: e.clientY - H * 0.25, r: Math.max(-16, Math.min(16, (e.movementX || 0) * 1.4)), s: 1.12, z: 59 }, { dur: 70 });
 });
 function release(e, cancel) {
   if (!drag || e.pointerId !== drag.id) return;
-  const d = drag; drag = null; d.el.classList.remove('armed');
+  const d = drag; drag = null; d.el?.classList.remove('armed');
   if (!hands[ME].includes(d.el)) { lift = -1; return layHand(); }
   if (cancel) { lift = -1; return layHand(); }
   if (d.on) { if (d.up) playCard(d.el); else { lift = -1; layHand(); } return; }
@@ -344,6 +355,8 @@ function release(e, cancel) {
 }
 T.addEventListener('pointerup', (e) => release(e, false));
 T.addEventListener('pointercancel', (e) => release(e, true));
+T.addEventListener('lostpointercapture', (e) => { if (e.target === T) release(e, true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && drag) release({ pointerId: drag.id }, true); });
 T.addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 pile.onclick = () => { if (!ready() || s.turn !== ME || s.drawn !== null) return refuse(stock[stock.length - 1]); lift = -1; taken = topPose(); drawing = true; act(ME, { t: 'draw' }); drawing = false; };
 $('keep').onclick = () => act(ME, { t: 'keep' });
@@ -360,7 +373,7 @@ addEventListener('keydown', (e) => {
 
 // ---------- start and end ----------
 function clear() {
-  gen++; chain = Promise.resolve(); running = 0; drag = null; picking = null; lift = -1;
+  gen++; chain = Promise.resolve(); running = 0; drag = fly = null; picking = null; lift = -1;
   cards.innerHTML = seatsEl.innerHTML = fx.innerHTML = ''; hands = []; heap = []; stock = []; seats = [];
   $('stack').style.opacity = 0; $('pick').hidden = $('over').hidden = true; pile.className = ''; offer = '';
 }

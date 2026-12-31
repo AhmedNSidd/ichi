@@ -48,7 +48,7 @@ export function serve({ onround = null, donate = '', saved = [], port = 8080, k 
   const DO = {
     join: (r, b) => { r.join(b.key, b.name, b.pic); }, leave: (r, b) => r.leave(b.key), deal: (r, b) => r.deal(b.key),
     bot: (r, b) => { r.need(b.key); r.bot(!!b.add, b.id); }, move: (r, b) => r.move(b.key, b.a || {}),
-    emote: (r, b) => r.emote(b.key, b.e, b.to), chat: (r, b) => r.say(b.key, b.text),
+    emote: (r, b) => r.emote(b.key, b.e, b.to), chat: (r, b) => r.say(b.key, b.text, b.once), typing: (r, b) => r.typing(b.key),
   };
   const http = createServer(async (req, res) => {
     try {
@@ -89,7 +89,7 @@ export function serve({ onround = null, donate = '', saved = [], port = 8080, k 
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
         const old = room.seat(key).streams; if (old.size >= 5) [...old][0].end(); // left over from a phone that changed networks
         const done = room.open(key, { end: () => res.end(), send: (m) => { if (res.writableLength > 500000) res.destroy(); else res.write(`data: ${JSON.stringify(m.t === 'hello' ? { ...m, v: version } : m)}\n\n`); } });
-        const beat = setInterval(() => res.write('data: {"t":"beat"}\n\n'), 10000);
+        const beat = setInterval(() => res.write('data: {"t":"beat"}\n\n'), 5000);
         req.on('close', () => { clearInterval(beat); done(); });
         return;
       }
@@ -97,7 +97,7 @@ export function serve({ onround = null, donate = '', saved = [], port = 8080, k 
       const b = body;
       if (typeof b.key !== 'string' || !/^[\w-]{20,64}$/.test(b.key)) return say(res, 400, { error: 'bad key' });
       DO[what](room, b);
-      say(res, 200, { ok: true, ...(who && { key: who.key }) });
+      say(res, 200, { ok: true, ...(what === 'move' && { seq: room.seq }), ...(who && { key: who.key }) });
     } catch (e) { if (!res.headersSent) say(res, 400, { error: e.message }); else res.end(); }
   });
   const sweep = setInterval(() => { for (const [c, r] of rooms) { r.sweep(); if (!r.anyone && Date.now() - r.idle > (r.phase === 'playing' ? 7200000 : r.seats.length ? 1800000 : 300000)) { r.close(); rooms.delete(c); bot?.closed(c); } } }, 60000);

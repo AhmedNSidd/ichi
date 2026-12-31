@@ -140,6 +140,16 @@ test('moves, chat and emotes are checked', () => {
   room.close();
 });
 
+test('the others hear that somebody is typing, not too often, and never the words', () => {
+  const room = new Room('x', { rand: rng(8), k: 0.01 }), ps = sit(room, 3), heard = (i) => ps[i].got.filter((m) => m.t === 'typing');
+  room.typing(ps[1].key); room.typing(ps[1].key); assert.deepEqual(heard(0), [{ t: 'typing', id: 2 }]); assert.equal(heard(1).length, 0); assert.equal(heard(2).length, 1); assert.throws(() => room.typing('nobody'.repeat(4))); room.close();
+});
+
+test('a message that is sent again after a bad line stands there once', () => {
+  const room = new Room('x', { rand: rng(8) }), ps = sit(room, 2); room.say(ps[0].key, 'hi', 'a1'); room.say(ps[0].key, 'hi', 'a1'); room.say(ps[1].key, 'hi', 'a1'); room.say(ps[0].key, 'hi', 'a2'); room.say(ps[0].key, 'hi'); room.say(ps[0].key, 'hi');
+  assert.equal(room.chat.length, 5); assert.equal(ps[1].got.filter((m) => m.t === 'chat').length, 5); room.close();
+});
+
 test('the server: seven people play whole rounds over HTTP', async () => {
   const srv = await serve({ port: 0, k: 0.002, page: 'page' }), base = `http://127.0.0.1:${srv.port}/`;
   const post = (p, b) => fetch(base + 'api/' + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));

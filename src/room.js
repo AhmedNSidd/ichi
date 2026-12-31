@@ -239,15 +239,21 @@ export class Room {
     if (now - seat.felt < 1200 * this.k) fail('too fast');
     seat.felt = now; this.all({ t: 'emote', id: seat.id, e, to: e === CHAPPAL ? to : undefined });
   }
-  say(key, text) {
-    const seat = this.need(key), now = Date.now();
+  // `once` is a number the phone gives each message: on a bad line it sends one again without knowing that it had arrived.
+  say(key, text, once) {
+    const seat = this.need(key), now = Date.now(); once = clean(once, 24) || undefined;
+    if (once && this.chat.some((m) => m.id === seat.id && m.once === once)) return;
     text = clean(text, 200) || fail('empty');
     seat.said = seat.said.filter((x) => now - x < 10000);
     if (seat.said.length >= 6) fail('too fast');
     seat.said.push(now);
-    const m = { n: ++this.lines, id: seat.id, name: seat.name, text, at: now };
+    const m = { n: ++this.lines, id: seat.id, name: seat.name, text, at: now, once };
     this.chat.push(m); if (this.chat.length > 80) this.chat.shift();
     this.all({ t: 'chat', m });
+  }
+  typing(key) {
+    const seat = this.need(key), now = Date.now(); if (now - seat.typed < 1000) return;
+    seat.typed = now; for (const x of this.seats) if (x !== seat && !x.bot) this.tell(x, { t: 'typing', id: seat.id });
   }
   save() {
     const all = [...new Set([...this.seats, ...this.table])], at = (x) => all.indexOf(x);

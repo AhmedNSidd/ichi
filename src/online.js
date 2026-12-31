@@ -62,14 +62,14 @@ function door(code) {
 }
 
 function table(code) {
-  let who = { seats: [] }, seq = -1, view = null, ends = 0, unread = 0, waiting = false, lost = false, hops = 0, was = 0;
+  let who = { seats: [] }, seq = -1, view = null, ends = 0, unread = 0, waiting = false, moves = 0, lost = false, hops = 0, was = 0;
   const pidOf = (id) => (s ? s.players.findIndex((p) => p.id === id) : -1);
   const take = (v) => { view = v; ends = v.left === null ? Infinity : performance.now() + v.left; v.players[0].real = v.players[0].name; v.players[0].name = 'You'; };
   const send = (what, body) => post(`${code}/${what}`, body);
 
   let live = null, heard = 0, ended = false;
   const gone = () => { if (!lost) { lost = true; toast('Reconnecting…', true); } };
-  // The server says something every 10 seconds. A phone that changed networks or slept may not notice that its line is dead.
+  // The server says something every 5 seconds. A phone that changed networks or slept may not notice that its line is dead.
   function connect() {
     live?.close(); heard = Date.now(); live = new EventSource(`api/${code}/live?key=${myKey}`);
     live.onopen = () => { heard = Date.now(); if (lost) { lost = false; $('toast').hidden = true; } };
@@ -77,7 +77,7 @@ function table(code) {
     live.onmessage = ({ data }) => { heard = Date.now(); const m = JSON.parse(data); ON[m.t]?.(m); };
   }
   const listen = (ms) => { if (!ended && Date.now() - heard > ms) { gone(); connect(); } };
-  const awake = () => { if (!document.hidden) listen(12000); }, wired = () => listen(2000);
+  const awake = () => { if (!document.hidden) listen(7000); }, wired = () => listen(2000);
   document.addEventListener('visibilitychange', awake); addEventListener('online', wired);
   // A table from Telegram opens again under the same code, so everybody meets there again.
   async function regain(tries = 12) {
@@ -91,7 +91,7 @@ function table(code) {
   const ON = {
     hello(m) {
       if (renew(m.v, code)) return;
-      who = m; $('lines').innerHTML = ''; m.chat.forEach(line);
+      who = m; waiting = false; hush(); $('lines').innerHTML = ''; for (const y of m.chat) if (y.id === m.me) unsent.delete(y.once); m.chat.forEach(line); for (const x of unsent.values()) line(x);
       if (computer && m.phase === 'lobby' && m.seats.length === 1) send('bot', { add: true }).catch(() => {});
       computer = false;
       if (!m.view || !m.seated && m.phase !== 'playing') { seq = m.seq; return lobby(); }
@@ -103,7 +103,7 @@ function table(code) {
     late({ last }) { toast(last ? 'Time’s up! Miss the next turn too and you’re out' : 'Time’s up! This turn was played for you'); },
     deal(m) { seq = m.seq; waiting = false; take(m.view); clear(); $('lobby').hidden = $('rules').hidden = $('tip').hidden = true; $('emotes').hidden = $('aim').hidden = true; if (document.hidden) return rebuild(); chain = start(view); place(); away(); },
     ev(m) {
-      const played = s && !s.watch; seq = m.seq; take(m.view); s = view; waiting = false;
+      const played = s && !s.watch; seq = m.seq; take(m.view); s = view; if (m.ev.some((e) => ['play', 'turn', 'out', 'win'].includes(e.t) || e.t === 'draw' && e.why === 'turn')) waiting = false; // not at a call or a catch: your card may still be on its way
       if (played && s.watch) { toast(`You ${s.players[ME].gone === 'slow' ? 'took too long' : 'were away'}, so you’re out of this round`); place(); }
       // Back from another app: show how things stand, not everything that happened meanwhile.
       if (document.hidden || running > 6) { if (s.turn === ME && s.winner === null && m.ev.some((x) => x.t === 'turn')) sfx.play('turn'); return rebuild(); }
@@ -116,8 +116,9 @@ function table(code) {
       const p = pidOf(id); if (to !== undefined) { const q = pidOf(to); if (p >= 0 && q >= 0) toss(p, q); return; }
       sfx.play('tick'); if (p >= 0) emote(p, e);
     },
+    typing({ id }) { if (id !== who.me) writes(id); },
     chat({ m }) {
-      line(m); if (m.id === who.me) return;
+      hush(m.id); if (m.id === who.me && m.once) { unsent.delete(m.once); $('lines').querySelector(`[data-once="${CSS.escape(m.once)}"]`)?.remove(); } line(m); if (m.id === who.me) return;
       sfx.play('tick');
       if (!$('chat').hidden && !shut) return;
       unread++; dot();
@@ -199,8 +200,9 @@ function table(code) {
   function line(m) {
     const li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('time'), box = $('lines');
     b.textContent = m.id === who.me ? 'You' : m.name; if (m.id === who.me) li.className = 'me';
+    if (unsent.has(m.once)) { li.dataset.once = m.once; li.classList.add('going'); }
     t.textContent = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const say = document.createElement('bdi'); say.textContent = m.text; li.append(b, say, t); box.append(li);
+    const say = document.createElement('bdi'); say.textContent = m.text; li.append(b, say, t); box.insertBefore(li, box.querySelector('.writes'));
     while (box.children.length > 80) box.firstChild.remove();
     box.scrollTop = box.scrollHeight;
   }
@@ -210,6 +212,24 @@ function table(code) {
     const w = d.offsetWidth, x = Math.max(8, Math.min(vw - w - 8, c.x - w / 2)); d.style.transform = `translate(${x}px,${c.y + 42}px)`;
     d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); setTimeout(() => d.remove(), 2600 + Math.min(2600, text.length * 45));
   }
+  // Somebody is typing: three moving dots, in the chat and at their place on the table, until the message comes or they stop.
+  const writers = new Map();
+  let typed = 0;
+  function hush(id) {
+    if (id === undefined) return [...writers.keys()].forEach((x) => hush(x));
+    clearTimeout(writers.get(id)); writers.delete(id);
+    document.querySelectorAll(`.writes[data-id="${+id}"]`).forEach((e) => e.remove());
+  }
+  function writes(id) {
+    const x = who.seats.find((y) => y.id === id); if (!x) return;
+    clearTimeout(writers.get(id)); writers.set(id, setTimeout(hush, 4500, id));
+    const dots = '<i class="dots"><s></s><s></s><s></s></i>', box = $('lines'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    if (!box.querySelector(`.writes[data-id="${id}"]`)) { const li = document.createElement('li'); li.className = 'writes'; li.dataset.id = id; li.setAttribute('aria-label', x.name + ' is typing'); li.innerHTML = `<b>${esc(x.name)}</b>${dots}`; box.append(li); if (low) bottom(); }
+    const p = pidOf(id); if (p < 1 || !$('lobby').hidden || !$('over').hidden || fx.querySelector(`.said[data-p="${p}"]`)) return;
+    const c = seatPos(p), d = node('said writes', dots); d.dataset.p = p; d.dataset.id = id; fx.append(d);
+    d.style.transform = `translate(${Math.max(8, Math.min(vw - d.offsetWidth - 8, c.x - d.offsetWidth / 2))}px,${c.y + 47}px)`; d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+  }
+  $('text').oninput = () => { const now = Date.now(); if (now - typed < 2500 || !$('text').value.trim() || !company()) return; typed = now; send('typing').catch(() => {}); };
   $('emotes').innerHTML = '';
   for (const e of Object.keys(FACES)) { const b = document.createElement('button'); b.setAttribute('aria-label', e); b.textContent = e; b.onclick = () => { $('emotes').hidden = true; feel(e); }; $('emotes').append(b); }
   { const b = document.createElement('button'); b.id = 'throw'; b.setAttribute('aria-label', 'Throw a chappal'); b.innerHTML = CHAPPAL; b.onclick = () => { $('emotes').hidden = true; aim(); }; $('emotes').append(b); }
@@ -280,9 +300,22 @@ function table(code) {
   $('text').onblur = () => { if (!shut && !$('chat').classList.contains('out')) raise(0); };
   $('write').onclick = () => talk(true); $('chatx').onclick = () => talk(false);
   $('chat').onclick = (e) => { if (e.target === $('chat')) talk(false); else if (e.target.closest('#lines, #chat header') && !String(getSelection())) $('text').blur(); };
+  // Your message stands there at once, a little fainter until it has arrived. A bad line is tried again; the server takes each message only once.
+  const unsent = new Map();
+  async function deliver(text) {
+    const once = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); unsent.set(once, { id: who.me, text, at: Date.now(), once }); line(unsent.get(once));
+    for (const ms of [5000, 5000, 9000]) try {
+      await post(`${code}/chat`, { text, once }, ms); setTimeout(() => { if (!ended && unsent.has(once)) connect(); }, 900); return; // arrived, but no news of it: a dead line
+    } catch (x) {
+      if (ended || !unsent.has(once)) return;
+      const no = x.name === 'Error' && x.message !== 'no answer'; if (!no && ms < 9000) { await new Promise((r) => setTimeout(r, 700)); continue; }
+      unsent.delete(once); $('lines').querySelector(`[data-once="${once}"]`)?.remove();
+      if (!$('text').value) $('text').value = text; toast(x.message === 'too fast' ? 'Slow down a little' : 'Not sent. Try again.'); return;
+    }
+  }
   function speak() {
     const text = $('text').value.trim(); if (!text) return;
-    $('text').value = ''; send('chat', { text }).catch((x) => { if (!$('text').value) $('text').value = text; toast(x.message === 'too fast' ? 'Slow down a little' : 'Not sent. Try again.'); });
+    $('text').value = ''; typed = 0; deliver(text);
   }
   // Not sent as a form: that makes iPhones close the keyboard after every message.
   $('text').onkeydown = (e) => { if (e.key === 'Escape') talk(false); if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); speak(); } };
@@ -304,13 +337,22 @@ function table(code) {
     if (!text || n > was + 1) hops = 0; // another turn
     was = n; const due = !text || n > 15 ? 0 : n > 5 ? 1 : 2; if (due > hops) { hops = due; nudge(); }
   }
-  const tick = setInterval(() => { clock(); listen(26000); }, 500);
+  const tick = setInterval(() => { clock(); listen(13000); }, 500);
   function move(a) {
-    if (waiting && !['call', 'catch'].includes(a.t)) return;
-    if (!['call', 'catch'].includes(a.t)) waiting = true;
-    send('move', { a }).catch((e) => { waiting = false; if (e.message === 'no answer' || e.name !== 'Error') { sorry(e); listen(2000); } if (s && hands[ME]) { lift = -1; layHand(); controls(); } });
+    const turn = !['call', 'catch'].includes(a.t);
+    if (turn && waiting) return false;
+    if (turn) { waiting = true; moves++; }
+    const mine = moves;
+    // The server took the move, but the news of it does not come: the line is dead without the phone knowing. Get a new one at once.
+    post(`${code}/move`, { a }, 6000).then((r) => { if (r.seq > seq) setTimeout(() => { if (!ended && r.seq > seq) connect(); }, 900); }).catch((e) => {
+      if (ended || mine !== moves) return;
+      if (e.message === 'no answer' || e.name !== 'Error') { sorry(e); listen(2000); }
+      if (!turn) return;
+      waiting = false; fly = null; if (s && hands[ME]) { lift = -1; layHand(); controls(); }
+    });
+    return true;
   }
-  function quit() { ended = true; live?.close(); document.removeEventListener('visibilitychange', awake); removeEventListener('online', wired); clearInterval(tick); vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); clearTimeout(shut); T.onscroll = null; $('chat').classList.remove('out'); $('text').blur(); online = null; clear(); s = null; T.classList.add('idle'); $('talk').hidden = $('emotes').hidden = $('chat').hidden = $('lobby').hidden = $('warn').hidden = true; T.classList.remove('warned'); }
+  function quit() { ended = true; hush(); live?.close(); document.removeEventListener('visibilitychange', awake); removeEventListener('online', wired); clearInterval(tick); vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); clearTimeout(shut); T.onscroll = null; $('chat').classList.remove('out'); $('text').blur(); online = null; clear(); s = null; T.classList.add('idle'); $('talk').hidden = $('emotes').hidden = $('chat').hidden = $('lobby').hidden = $('warn').hidden = true; T.classList.remove('warned'); }
   function leave() {
     if (!$('chat').hidden && !shut) return talk(false); // Telegram's Back button closes the chat first
     const go = async () => { address(); const left = send('leave').catch(() => {}); quit(); await left; sit(); };

@@ -50,7 +50,8 @@ function measure() {
   T.style.setProperty('--w', W + 'px');
   const low = handY() - H / 2 - 82; // where the buttons are
   mid = { x: vw / 2, y: Math.min(Math.max(vh * 0.445, 150 + H / 2), low - H / 2 - 12) };
-  $('act').style.top = $('talk').style.top = low + 'px'; const strip = mid.y + H / 2 + 8; warnAt = low - strip >= 46 ? (strip + low) / 2 : 0; // the last warning fits between the pile and the buttons, or goes to the top T.classList.toggle('many', (s ? s.players.length : 0) > 5);
+  $('act').style.top = $('talk').style.top = low + 'px'; const strip = mid.y + H / 2 + 8; warnAt = low - strip >= 46 ? (strip + low) / 2 : 0; // the last warning fits between the pile and the buttons, or goes to the top
+  T.classList.toggle('many', (s ? s.players.length : 0) > 5);
 }
 const handY = () => vh - safeB - H / 2 - 16;
 const pilePos = () => ({ x: mid.x + W * 0.62, y: mid.y });
@@ -61,11 +62,12 @@ function seatPos(pid) { // where the face goes
   const open = [0, 0, 100, 136, 172, 192, 204, 214][n];
   const a = ((270 - open / 2 + (n > 1 ? (open * i) / (n - 1) : 0)) * Math.PI) / 180;
   const rx = Math.min(vw / 2 - 50, 440), ry = Math.min(mid.y - 98, 330);
-  if (n > 3 && ry < 130 && vw > vh) { // a phone held sideways: side by side, with the middle free for the piles
-    const left = i < n / 2, half = left ? Math.ceil(n / 2) : Math.floor(n / 2), k = left ? i : n - 1 - i, inner = vw / 2 - W * 1.2 - 56, x = 58 + ((inner - 58) * k) / Math.max(1, half - 1);
+  if (ry < 130 && vw > vh) { // a phone held sideways: side by side, with the middle free for the piles
+    const left = i < n / 2, half = left ? Math.ceil(n / 2) : Math.floor(n / 2), k = left ? i : n - 1 - i, inner = vw / 2 - W * 1.2 - 56, x = half > 1 ? 58 + ((inner - 58) * k) / (half - 1) : inner; // alone on that side: next to the piles
     return { x: left ? x : vw - x, y: mid.y - 8 - Math.sin((Math.PI / 2) * (k / Math.max(1, half - 1))) * ry };
   }
-  return { x: vw / 2 + Math.cos(a) * rx, y: mid.y - 8 + Math.sin(a) * ry };
+  const y = mid.y - 8 + Math.sin(a) * ry;
+  return { x: vw / 2 + Math.cos(a) * rx, y: n < 4 ? Math.min(y, mid.y - H / 2 - 47) : y }; // with few players there is room to keep every name above the piles
 }
 function rivalPose(pid, i, n) {
   const c = seatPos(pid), show = Math.min(n, 7), k = Math.min(i, show - 1) - (show - 1) / 2;
@@ -110,7 +112,12 @@ function layAll(dur = 0) {
   layStock(0);
   const d = heapPos();
   heap.forEach((el, i) => put(el, { ...el.pose, x: d.x + (el.off?.x || 0), y: d.y + (el.off?.y || 0), z: 20 + i }));
-  for (let i = 1; i < s.players.length; i++) { const c = seatPos(i); seats[i].style.transform = `translate(${c.x}px,${c.y - 25}px)`; layRival(i, dur); }
+  for (let i = 1; i < s.players.length; i++) { const c = seatPos(i), beside = c.y + 42 > mid.y - H / 2 && c.y < mid.y + H / 2; seats[i].style.transform = `translate(${c.x}px,${c.y - 25}px)`; layRival(i, dur);
+    seats[i].querySelector('span').style.maxWidth = beside ? Math.max(34, Math.min(74, 2 * (Math.abs(c.x - mid.x) - W * 1.18) - 20)) + 'px' : ''; // a long name ends before the piles, so the number behind it stays in sight
+  }
+  // On a very small screen the upper arrow has no room between a name and the piles. The lower one shows the direction too.
+  T.classList.toggle('tight', s.players.some((_, i) => { const c = seatPos(i); return i && c.y + 45 > mid.y - R * 0.43 && c.y + 25 < mid.y - R * 0.34 && Math.abs(c.x - mid.x) < R * 0.21 + 40; }));
+  T.classList.toggle('flat', mid.y + R * 0.435 > handY() - H / 2 - 82 + 12); // a phone held sideways: the lower arrow would run through "Your turn"
   if (hands[ME]) layHand(dur);
 }
 // The draw pile speaks the same language as your hand: a card you may take sits higher.

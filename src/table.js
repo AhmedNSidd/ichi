@@ -123,7 +123,7 @@ function layAll(dur = 0) {
 // The draw pile speaks the same language as your hand: a card you may take sits higher.
 // When drawing is the only move, the top card slides out toward you.
 let offer = '', drawing = false, taken = null;
-const topPose = () => { const p = pilePos(), x = p.x - 3.6, y = p.y - 6.6; return offer === 'must' ? { x, y: y + H * 0.36, r: 0, z: 14 } : { x, y: y - (offer ? 13 : 0), r: 0, z: 13 }; };
+const topPose = () => { const p = pilePos(), x = p.x - 3.6, y = p.y - 6.6; return offer === 'must' || offer === 'going' ? { x, y: y + H * (offer === 'must' ? 0.36 : 0.5), r: 0, z: 14 } : { x, y: y - (offer ? 13 : 0), r: 0, z: 13 }; };
 function layStock(dur = 260) {
   const p = pilePos();
   const t = topPose(); $('stack').style.transform = `translate(${t.x}px,${t.y}px) translate(-50%,-50%)`;
@@ -248,7 +248,7 @@ const SHOW = {
   },
   async win({ p }) { sfx.play(p === ME ? 'win' : 'lose'); await still(p === ME ? 900 : 700); },
 };
-const ready = () => s && s.winner === null && !running;
+const ready = () => s && s.winner === null && !running && !fly && offer !== 'going'; // a move on its way to the server: your turn is over
 const act = (pid, a) => online?.move(a);
 function perform(ev) {
   const mine = gen; running++; controls();
@@ -299,6 +299,7 @@ function lay(el, color) {
   if (ready() && s.turn === ME && act(ME, { t: 'play', card: el.card.id, color })) {
     const d = heapPos(); fly = el; flyAt = performance.now(); el.off = { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2 };
     put(el, { x: d.x + el.off.x, y: d.y + el.off.y, r: Math.random() * 7 - 3.5, s: 1, z: 58 }, { dur: 270, hop: 6 });
+    controls();
   }
   layHand();
 }
@@ -358,7 +359,7 @@ T.addEventListener('pointercancel', (e) => release(e, true));
 T.addEventListener('lostpointercapture', (e) => { if (e.target === T) release(e, true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && drag) release({ pointerId: drag.id }, true); });
 T.addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
-pile.onclick = () => { if (!ready() || s.turn !== ME || s.drawn !== null) return refuse(stock[stock.length - 1]); lift = -1; taken = topPose(); drawing = true; act(ME, { t: 'draw' }); drawing = false; };
+pile.onclick = () => { if (!ready() || s.turn !== ME || s.drawn !== null) return refuse(stock[stock.length - 1]); lift = -1; if (act(ME, { t: 'draw' })) { sfx.play('tick'); offer = 'going'; pile.className = $('say').textContent = ''; layStock(180); } layHand(); }; // the card comes out at once and waits there for the server
 $('keep').onclick = () => act(ME, { t: 'keep' });
 // These go away at the first tap: people tap twice when nothing seems to happen.
 for (const t of ['call', 'catch']) $(t).onclick = () => { if ($(t).hidden) return; $(t).hidden = true; act(ME, { t }); };

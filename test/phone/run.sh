@@ -12,3 +12,4 @@ one solo & one two & one party & one line & one open & wait
 one monkey 3 & one monkey 6 & one watch & one stuck & one down & one stale & wait
 one face & one update & one path & one renew & one kb3 & one gest3 & one side & wait
 one looks s,m,l & one looks w,t & one chappal & one nudge & one float & wait
+one weak 7 & one weak 11 & one weak 23 & wait

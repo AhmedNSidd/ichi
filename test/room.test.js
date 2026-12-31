@@ -150,6 +150,12 @@ test('a message that is sent again after a bad line stands there once', () => {
   assert.equal(room.chat.length, 5); assert.equal(ps[1].got.filter((m) => m.t === 'chat').length, 5); room.close();
 });
 
+test('a move that is sent again after a bad line counts once', () => {
+  const room = new Room('x', { rand: rng(8) }), ps = sit(room, 2); room.deal(ps[0].key); const s = room.s; s.turn = 0; s.color = 'r'; s.pending = 0; s.drawn = null; s.discard.push({ id: 950, c: 'r', v: '1' }); s.players[0].hand = ['5', '6', '7', '8'].map((v, i) => ({ id: 951 + i, c: 'r', v }));
+  room.move(ps[0].key, { t: 'play', card: 951 }, 'm1'); const n = room.seq; room.move(ps[0].key, { t: 'play', card: 951 }, 'm1'); assert.equal(room.seq, n); assert.equal(s.players[0].hand.length, 3);
+  s.turn = 0; room.move(ps[0].key, { t: 'play', card: 951 }, 'm1'); assert.equal(s.turn, 0); assert.throws(() => room.move(ps[0].key, { t: 'play', card: 951 }, 'm2')); room.move(ps[0].key, { t: 'play', card: 952 }, 'm2'); assert.equal(s.players[0].hand.length, 2); room.close();
+});
+
 test('the server: seven people play whole rounds over HTTP', async () => {
   const srv = await serve({ port: 0, k: 0.002, page: 'page' }), base = `http://127.0.0.1:${srv.port}/`;
   const post = (p, b) => fetch(base + 'api/' + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));

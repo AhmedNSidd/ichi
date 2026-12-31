@@ -66,6 +66,15 @@ function table(code) {
   const pidOf = (id) => (s ? s.players.findIndex((p) => p.id === id) : -1);
   const take = (v) => { view = v; ends = v.left === null ? Infinity : performance.now() + v.left; v.players[0].real = v.players[0].name; v.players[0].name = 'You'; };
   const send = (what, body) => post(`${code}/${what}`, body);
+  // For what must arrive on a bad line: tried again quickly, because a dead line gives no answer at all, and a phone may hold several dead ones. `on` says whether it still matters.
+  // The server has to take the same thing twice without harm (see `once` in room.js).
+  const refused = (e) => e.name === 'Error' && e.message !== 'no answer', token = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  async function sure(what, body, on = () => true, times = [2500, 2500, 2500, 3000, 4000, 6000]) {
+    for (let i = 0; ; i++) try { return await post(`${code}/${what}`, body, times[i]); } catch (e) {
+      if (ended || refused(e) || i === times.length - 1 || !on()) throw e;
+      listen(2000); await new Promise((r) => setTimeout(r, e.name === 'AbortError' ? 100 : 1200)); if (ended || !on()) throw e;
+    }
+  }
 
   let live = null, heard = 0, ended = false;
   const gone = () => { if (!lost) { lost = true; toast('Reconnecting…', true); } };
@@ -184,7 +193,15 @@ function table(code) {
     $('alone').hidden = !tgData || wait || list.length >= 7 || enough && !chat;
     $('alone').textContent = !chat ? 'To play with friends, send /ichi in your group' : enough ? 'Others can still join from the chat' : 'Waiting for others to join from the chat'; if (who.phase === 'over') waitText(); else { $('start').textContent = 'Deal'; $('start').classList.remove('wait'); }
   }
-  const deal = () => send('deal').catch((e) => { if (e.message !== 'a round is going on') sorry(e); }); // somebody else dealt at the same moment
+  let dealing = false;
+  function deal() { // the button answers at once, also when the server takes its time
+    if (dealing) return; dealing = true; const me = who.seats.find((x) => x.id === who.me);
+    if (who.phase === 'over' && me) { me.ready = true; marks(); } else $('start').classList.add('wait');
+    sure('deal', {}, () => who.phase !== 'playing').catch((e) => { // refused: somebody else dealt at the same moment
+      if (ended || e.message === 'a round is going on' || who.phase === 'playing') return;
+      if (me) me.ready = false; $('start').classList.remove('wait'); marks(); sorry(e);
+    }).finally(() => { dealing = false; });
+  }
   $('start').onclick = () => { sfx.unlock(); deal(); };
   // In Telegram a game belongs to the chat where /ichi was typed. Only the plain web page has a link to pass on.
   $('invite').onclick = async () => { const url = location.origin + location.pathname + '?t=' + code; try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); } };
@@ -303,14 +320,13 @@ function table(code) {
   // Your message stands there at once, a little fainter until it has arrived. A bad line is tried again; the server takes each message only once.
   const unsent = new Map();
   async function deliver(text) {
-    const once = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); unsent.set(once, { id: who.me, text, at: Date.now(), once }); line(unsent.get(once));
-    for (const ms of [5000, 5000, 9000]) try {
-      await post(`${code}/chat`, { text, once }, ms); setTimeout(() => { if (!ended && unsent.has(once)) connect(); }, 900); return; // arrived, but no news of it: a dead line
+    const once = token(); unsent.set(once, { id: who.me, text, at: Date.now(), once }); line(unsent.get(once));
+    try {
+      await sure('chat', { text, once }, () => unsent.has(once)); setTimeout(() => { if (!ended && unsent.has(once)) connect(); }, 900); // arrived, but no news of it: a dead line
     } catch (x) {
       if (ended || !unsent.has(once)) return;
-      const no = x.name === 'Error' && x.message !== 'no answer'; if (!no && ms < 9000) { await new Promise((r) => setTimeout(r, 700)); continue; }
       unsent.delete(once); $('lines').querySelector(`[data-once="${once}"]`)?.remove();
-      if (!$('text').value) $('text').value = text; toast(x.message === 'too fast' ? 'Slow down a little' : 'Not sent. Try again.'); return;
+      if (!$('text').value) $('text').value = text; toast(x.message === 'too fast' ? 'Slow down a little' : 'Not sent. Try again.');
     }
   }
   function speak() {
@@ -344,11 +360,11 @@ function table(code) {
     if (turn) { waiting = true; moves++; }
     const mine = moves;
     // The server took the move, but the news of it does not come: the line is dead without the phone knowing. Get a new one at once.
-    post(`${code}/move`, { a }, 6000).then((r) => { if (r.seq > seq) setTimeout(() => { if (!ended && r.seq > seq) connect(); }, 900); }).catch((e) => {
-      if (ended || mine !== moves) return;
-      if (e.message === 'no answer' || e.name !== 'Error') { sorry(e); listen(2000); }
+    sure('move', { a, once: token() }, () => mine === moves && (waiting || !turn)).then((r) => { if (r.seq > seq) setTimeout(() => { if (!ended && r.seq > seq) connect(); }, 900); }).catch((e) => {
+      if (ended || mine !== moves || turn && !waiting) return; // the news of it was faster than the answer
+      if (!refused(e)) { sorry(e); listen(2000); }
       if (!turn) return;
-      waiting = false; fly = null; if (s && hands[ME]) { lift = -1; layHand(); controls(); }
+      waiting = false; fly = null; if (offer === 'going') offer = ''; if (s && hands[ME]) { lift = -1; layHand(); controls(); }
     });
     return true;
   }

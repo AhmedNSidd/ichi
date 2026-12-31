@@ -47,7 +47,7 @@ export function serve({ onround = null, donate = '', saved = [], port = 8080, k 
   };
   const DO = {
     join: (r, b) => { r.join(b.key, b.name, b.pic); }, leave: (r, b) => r.leave(b.key), deal: (r, b) => r.deal(b.key),
-    bot: (r, b) => { r.need(b.key); r.bot(!!b.add, b.id); }, move: (r, b) => r.move(b.key, b.a || {}),
+    bot: (r, b) => { r.need(b.key); r.bot(!!b.add, b.id); }, move: (r, b) => r.move(b.key, b.a || {}, b.once),
     emote: (r, b) => r.emote(b.key, b.e, b.to), chat: (r, b) => r.say(b.key, b.text, b.once), typing: (r, b) => r.typing(b.key),
   };
   const http = createServer(async (req, res) => {

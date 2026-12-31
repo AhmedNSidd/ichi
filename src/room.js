@@ -149,11 +149,14 @@ export class Room {
     for (const x of this.seats) this.tell(x, { t: 'deal', seq: this.seq, view: this.view(x) });
     this.roster(); this.schedule();
   }
-  move(key, a) {
-    const p = this.table.indexOf(this.need(key));
+  // `once`: like in say(). A move that is sent again because its answer got lost counts one time.
+  move(key, a, once) {
+    const seat = this.need(key), p = this.table.indexOf(seat); once = clean(once, 24);
+    if (once && seat.did?.includes(once)) return;
     if (this.phase !== 'playing' || p < 0) fail('no round');
     if (!['play', 'draw', 'keep', 'call', 'catch'].includes(a.t)) fail('unknown move');
-    this.act(p, { t: a.t, card: a.card, color: a.color }); this.table[p].missed = 0;
+    this.act(p, { t: a.t, card: a.card, color: a.color }); seat.missed = 0;
+    if (once) seat.did = [...(seat.did || []).slice(-9), once];
   }
   act(p, a) {
     const s = this.s, was = s.open, now = Date.now(), turnMove = !['call', 'catch'].includes(a.t);

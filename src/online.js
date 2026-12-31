@@ -97,15 +97,19 @@ function table(code) {
       toast(e.message === 'no such table' ? 'This table was closed' : WHY[e.message]); address(); e.message === 'sign in again' ? door() : sit();
     }
   }
+  // Only the clock or the line changed, nothing on the table: then nothing is drawn anew, and a move that is on its way goes on.
+  const state = (v) => JSON.stringify([v.turn, v.dir, v.color, v.pending, v.drawn, v.open, v.winner, v.watch, v.discard, v.players.map((p, i) => [p.id, p.called, p.gone, i ? p.hand.length : p.hand])]);
   const ON = {
     hello(m) {
       if (renew(m.v, code)) return;
-      who = m; waiting = false; hush(); $('lines').innerHTML = ''; for (const y of m.chat) if (y.id === m.me) unsent.delete(y.once); m.chat.forEach(line); for (const x of unsent.values()) line(x);
+      who = m; hush(); $('lines').innerHTML = ''; for (const y of m.chat) if (y.id === m.me) unsent.delete(y.once); m.chat.forEach(line); for (const x of unsent.values()) line(x);
       if (computer && m.phase === 'lobby' && m.seats.length === 1) send('bot', { add: true }).catch(() => {});
       computer = false;
-      if (!m.view || !m.seated && m.phase !== 'playing') { seq = m.seq; return lobby(); }
-      if (seq === m.seq) return;
-      seq = m.seq; take(m.view); m.phase === 'lobby' ? lobby() : rebuild();
+      if (!m.view || !m.seated && m.phase !== 'playing') { waiting = false; seq = m.seq; return lobby(); }
+      if (seq === m.seq) return; // nothing new: a move that is still on its way goes on
+      const was = s && !running && state(view); seq = m.seq; take(m.view);
+      if (was && was === state(view)) { s = view; place(); away(); if (!waiting) controls(); return; }
+      waiting = false; m.phase === 'lobby' ? lobby() : rebuild();
     },
     who(m) { who = m; if (s && m.phase === 'lobby') { toast('That round is over'); return lobby(); } chairs(); away(); place(); marks(); if (!s && $('lobby').hidden) lobby(); },
     bye() { quit(); address(); sit(); }, // left on another phone

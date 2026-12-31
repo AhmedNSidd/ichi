@@ -21,7 +21,7 @@ To play with one person, open the bot, press **Play with a friend** and choose t
 - 2 to 7 people, and computer players to fill the table or to play alone
 - Come in the middle of a round and you watch, then you're in the next one
 - Animated reactions, a chat, and a chappal to throw at whoever deserves it
-- Two people play without a clock: take your time, close the game, come back. With three or more nobody waits long for somebody who does not play: a clear warning, and after two missed turns in a row they sit out the round
+- Two people play without a clock: take your time, close the game, come back. With three or more nobody waits long for somebody who does not play: missed turns are quickly played for them, and after a clear warning the fourth in a row puts them out of the round
 - Never played a game like this? **How to play** on the start screen explains it in a minute
 
 You can also type `@playichibot` in any chat to send a table there.

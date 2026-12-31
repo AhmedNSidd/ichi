@@ -71,11 +71,13 @@ test('a round with only computers left is over', () => {
   room.leave(ps[0].key); assert.equal(room.phase, 'lobby'); assert.equal(got.at(-1).phase, 'lobby'); room.deal(key); assert.equal(room.phase, 'playing'); room.close();
 });
 
-test('who does not answer misses one turn, and the next time is out of the round', async () => {
-  const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 3); room.deal(ps[0].key); const s = room.s;
+test('missed turns are played for you, faster after the first, and the fourth in a row puts you out', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 3), late = []; room.open(ps[1].key, { send: (m) => m.t === 'late' && late.push(m.last) }); room.deal(ps[0].key); const s = room.s, seat = room.table[1];
   const quiet = () => { s.turn = 1; s.pending = 0; s.drawn = null; s.open = null; s.color = 'r'; s.players[1].hand = [{ id: 910, c: 'b', v: '8' }, { id: 911, c: 'y', v: '7' }, { id: 912, c: 'g', v: '6' }]; s.discard.push({ id: 913, c: 'r', v: '1' }); room.showing = room.since = room.began = Date.now(); room.schedule(); };
-  quiet(); await sleep(80); assert.equal(s.turn, 1, 'still time to think'); await sleep(75); assert.equal(s.players[1].gone, undefined); assert.notEqual(s.turn, 1); assert.ok(room.table[1].missed);
-  quiet(); assert.equal(room.view(room.table[1]).last, true); assert.equal(room.view(room.table[0]).last, false);
+  quiet(); await sleep(80); assert.equal(s.turn, 1, 'still time to think'); await sleep(75); assert.equal(seat.missed, 1);
+  for (const n of [2, 3]) { quiet(); assert.ok(room.view(seat).left <= 40); assert.equal(room.view(seat).last, false); await sleep(75); assert.equal(seat.missed, n); assert.equal(s.players[1].gone, undefined); assert.notEqual(s.turn, 1); }
+  assert.deepEqual(late, [false, false, true]);
+  quiet(); assert.equal(room.view(seat).last, true); assert.equal(room.view(room.table[0]).last, false);
   await sleep(75); assert.equal(s.players[1].gone, 'slow'); assert.equal(room.phase, 'playing'); assert.notEqual(s.turn, 1);
   room.close();
 });
@@ -104,7 +106,7 @@ test('the clock stops as soon as only two people are left in the round', async (
 test('a closed page gets less time when more than two play', async () => {
   const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 3); room.deal(ps[0].key); const s = room.s, seat = room.table[1];
   const left = (missed) => { seat.streams.clear(); seat.missed = missed; s.turn = 1; s.pending = 0; s.drawn = null; room.showing = room.since = room.began = seat.since = Date.now(); return room.view(seat).left; };
-  assert.ok(Math.abs(left(0) - 60) <= 3); assert.equal(room.final(seat), false); assert.ok(Math.abs(left(1) - 20) <= 3); assert.equal(room.final(seat), true);
+  assert.ok(Math.abs(left(0) - 60) <= 3); assert.equal(room.final(seat), false); assert.ok(Math.abs(left(1) - 20) <= 3); assert.equal(room.final(seat), false); assert.ok(Math.abs(left(3) - 20) <= 3); assert.equal(room.final(seat), true);
   room.schedule(); await sleep(60); assert.equal(s.players[1].gone, 'away'); room.close();
 });
 

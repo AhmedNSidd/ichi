@@ -4,10 +4,10 @@ import { newGame, apply, think, drop } from './engine.js';
 export const EMOTES = ['😂', '😭', '🤬', '😳', '🤯', '😱', '😎', '😈', '🥱', '👏', '💀', '🤡', '🫠', '🫣', '🤪', '🥳', '🍿'], CHAPPAL = '🩴'; // the chappal is thrown at somebody
 export const MAX = 7;
 const CREW = ['Moss', 'Juno', 'Pip', 'Otis', 'Wren', 'Bo'];
-// With three or more people nobody waits long: a missed turn is played for you, the next one in a row puts you out of the round.
-// [on the page, page closed], in ms. After a missed turn there is less time.
+// With three or more people nobody waits long: a missed turn is played for you, and the fourth one in a row (MISSES) puts you out of the round.
+// [on the page, page closed], in ms. After a missed turn there is less time, so somebody who is away for a moment hardly holds up the others.
 // Between two people there is no clock at all: take your time, close the page, come back.
-const TURN = [30000, 15000], AGAIN = [10000, 5000], CATCH = 2000, REMATCH = 30000, GRACE = 15000;
+const TURN = [30000, 15000], AGAIN = [10000, 5000], MISSES = 4, CATCH = 2000, REMATCH = 30000, GRACE = 15000;
 // How long the players' screens need to show something, so that computer players do not run ahead of them.
 const SHOWS = { play: 500, stack: 260, reverse: 380, skip: 420, shuffle: 460, call: 380, caught: 620, win: 900, out: 620 };
 const lasts = (ev) => ev.reduce((n, e) => n + (e.t === 'draw' ? (e.cards.length > 1 ? e.cards.length * 105 + 260 : 190) : SHOWS[e.t] || 0), 0);
@@ -199,7 +199,7 @@ export class Room {
   // No clock: between two people, and at a bigger table when nobody is waiting.
   get free() { return this.duo || this.seats.filter((x) => !x.bot && this.here(x)).length < 2; }
   // Would missing this turn put them out of the round? Only if somebody is waiting for them.
-  final(seat) { return !seat.bot && !this.duo && seat.missed > 0 && this.seats.some((x) => x !== seat && !x.bot && this.here(x)); }
+  final(seat) { return !seat.bot && !this.duo && (seat.missed || 0) + 1 >= MISSES && this.seats.some((x) => x !== seat && !x.bot && this.here(x)); }
   // Until when the player whose turn it is may think.
   until() {
     const seat = this.table[this.s.turn], here = this.here(seat);

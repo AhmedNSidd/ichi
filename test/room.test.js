@@ -80,23 +80,31 @@ test('who does not answer misses one turn, and the next time is out of the round
   room.close();
 });
 
-test('between two people there is one chance more, also with computers at the table', async () => {
-  for (const bots of [0, 1]) {
-    const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 2), late = []; room.open(ps[1].key, { send: (m) => m.t === 'late' && late.push(m.last) }); if (bots) room.bot(true); room.deal(ps[0].key); const s = room.s;
-    const quiet = () => { s.turn = 1; s.pending = 0; s.drawn = null; s.open = null; s.color = 'r'; s.players[1].hand = [{ id: 910, c: 'b', v: '8' }, { id: 911, c: 'y', v: '7' }, { id: 912, c: 'g', v: '6' }]; s.discard.push({ id: 913, c: 'r', v: '1' }); room.showing = room.since = room.began = Date.now(); room.schedule(); };
-    quiet(); assert.ok(room.view(room.table[1]).left > 110); await sleep(150); assert.equal(room.table[1].missed, 1);
-    quiet(); assert.ok(room.view(room.table[1]).left <= 40); assert.equal(room.view(room.table[1]).last, false); await sleep(65); assert.equal(room.table[1].missed, 2); assert.equal(s.players[1].gone, undefined); assert.deepEqual(late, [false, true]);
-    quiet(); assert.equal(room.view(room.table[1]).last, true); await sleep(65); assert.equal(s.players[1].gone, 'slow'); assert.equal(room.phase === 'over', !bots); room.close();
+test('between two people there is no clock, on the page or away, also with computers or somebody watching', async () => {
+  for (const extra of ['', 'bot', 'guest']) {
+    const room = new Room('x', { rand: rng(8), k: 0.0005 }), ps = sit(room, 2); if (extra === 'bot') room.bot(true); room.deal(ps[0].key); const s = room.s, seat = room.table[1];
+    if (extra === 'guest') { room.join('w'.repeat(24), 'W'); room.open('w'.repeat(24), { send() {} }); }
+    s.turn = 1; s.pending = 0; s.drawn = null; s.open = null; room.showing = room.since = room.began = Date.now() - 9e6; room.schedule();
+    const still = async () => { await sleep(100); assert.equal(s.turn, 1); assert.equal(s.players[1].gone, undefined); assert.ok(!seat.missed); assert.equal(room.view(seat).left, Infinity); assert.equal(room.view(seat).last, false); };
+    await still(); ps[1].off(); await still(); room.open(ps[1].key, { send() {} }); await still(); room.move(ps[1].key, { t: 'draw' }); room.close();
   }
 });
 
-test('a closed page: more time between two people, but no extra chance', async () => {
-  for (const [n, first, again] of [[2, 120, 40], [3, 60, 20]]) {
-    const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, n); room.deal(ps[0].key); const s = room.s, seat = room.table[1];
-    const left = (missed) => { seat.streams.clear(); seat.missed = missed; s.turn = 1; s.pending = 0; s.drawn = null; room.showing = room.since = room.began = seat.since = Date.now(); return room.view(seat).left; };
-    assert.ok(Math.abs(left(0) - first) <= 3); assert.equal(room.final(seat), false); assert.ok(Math.abs(left(1) - again) <= 3); assert.equal(room.final(seat), true);
-    room.schedule(); await sleep(again + 40); assert.equal(s.players[1].gone, 'away'); room.close();
-  }
+test('two people who both went away do not hold up somebody who is watching forever', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.001 }), ps = sit(room, 2), key = 'w'.repeat(24); room.deal(ps[0].key); room.showing = room.since = room.began = Date.now(); room.join(key, 'W'); room.open(key, { send() {} });
+  ps[0].off(); await sleep(160); assert.equal(room.phase, 'playing'); ps[1].off(); await sleep(60); assert.equal(room.phase, 'playing', 'two minutes to come back'); await sleep(120); assert.equal(room.phase, 'over'); room.close();
+});
+
+test('the clock stops as soon as only two people are left in the round', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.001 }), ps = sit(room, 3); room.deal(ps[0].key); const s = room.s; s.turn = 1; room.showing = room.since = room.began = Date.now(); room.schedule(); assert.ok(room.view(room.table[1]).left <= 30);
+  room.leave(ps[2].key); assert.equal(ps[1].got.filter((m) => m.view).at(-1).view.left, Infinity); await sleep(120); assert.equal(s.turn, 1); assert.equal(room.phase, 'playing'); room.close();
+});
+
+test('a closed page gets less time when more than two play', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.004 }), ps = sit(room, 3); room.deal(ps[0].key); const s = room.s, seat = room.table[1];
+  const left = (missed) => { seat.streams.clear(); seat.missed = missed; s.turn = 1; s.pending = 0; s.drawn = null; room.showing = room.since = room.began = seat.since = Date.now(); return room.view(seat).left; };
+  assert.ok(Math.abs(left(0) - 60) <= 3); assert.equal(room.final(seat), false); assert.ok(Math.abs(left(1) - 20) <= 3); assert.equal(room.final(seat), true);
+  room.schedule(); await sleep(60); assert.equal(s.players[1].gone, 'away'); room.close();
 });
 
 test('one move of your own and you are back in', async () => {
@@ -109,13 +117,10 @@ test('alone against computers nobody is thrown out', async () => {
   await sleep(60); assert.equal(room.s?.players[0].gone, undefined); room.close();
 });
 
-test('against computers only there is no clock, until somebody else is waiting', async () => {
-  const room = new Room('x', { rand: rng(8), k: 0.002 }), ps = sit(room, 1), got = []; room.open(ps[0].key, { send: (m) => got.push(m) }); room.bot(true); room.deal(ps[0].key); const s = room.s;
-  const mine = () => { s.turn = 0; s.pending = 0; s.drawn = null; s.open = null; room.showing = room.since = room.began = Date.now(); room.schedule(); };
-  mine(); const n = room.seq; await sleep(150); assert.equal(s.turn, 0); assert.equal(room.seq, n); assert.equal(room.view(room.table[0]).left, Infinity);
-  const key = 'w'.repeat(24); room.join(key, 'W'); const off = room.open(key, { send() {} }); assert.ok(got.at(-1).view === undefined || got.at(-1).view.left > 0); assert.ok(room.view(room.table[0]).left <= 60);
-  off(); assert.equal(room.view(room.table[0]).left, Infinity); await sleep(100); assert.equal(s.turn, 0);
-  room.open(key, { send() {} }); await sleep(120); assert.ok(room.phase !== 'playing' || room.table[0].missed); room.close();
+test('against computers only there is no clock, also when somebody watches', async () => {
+  const room = new Room('x', { rand: rng(8), k: 0.002 }), ps = sit(room, 1); room.bot(true); room.deal(ps[0].key); const s = room.s;
+  s.turn = 0; s.pending = 0; s.drawn = null; s.open = null; room.showing = room.since = room.began = Date.now(); room.schedule(); const n = room.seq; await sleep(100); assert.equal(room.seq, n);
+  room.join('w'.repeat(24), 'W'); room.open('w'.repeat(24), { send() {} }); await sleep(100); assert.equal(s.turn, 0); assert.equal(room.view(room.table[0]).left, Infinity); room.close();
 });
 
 test('moves, chat and emotes are checked', () => {

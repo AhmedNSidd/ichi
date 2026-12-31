@@ -100,7 +100,7 @@ export function serve({ onround = null, donate = '', saved = [], port = 8080, k 
       say(res, 200, { ok: true, ...(who && { key: who.key }) });
     } catch (e) { if (!res.headersSent) say(res, 400, { error: e.message }); else res.end(); }
   });
-  const sweep = setInterval(() => { for (const [c, r] of rooms) { r.sweep(); if (!r.anyone && Date.now() - r.idle > (r.seats.length ? 1800000 : 300000)) { r.close(); rooms.delete(c); bot?.closed(c); } } }, 60000);
+  const sweep = setInterval(() => { for (const [c, r] of rooms) { r.sweep(); if (!r.anyone && Date.now() - r.idle > (r.phase === 'playing' ? 7200000 : r.seats.length ? 1800000 : 300000)) { r.close(); rooms.delete(c); bot?.closed(c); } } }, 60000);
   sweep.unref();
   return new Promise((ok) => http.listen(port, () => ok({ port: http.address().port, rooms, use: (x) => { bot = x; }, stop: () => { clearInterval(sweep); clearInterval(forget); rooms.forEach((r) => r.close()); http.closeAllConnections(); http.close(); } })));
 }

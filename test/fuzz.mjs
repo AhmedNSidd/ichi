@@ -47,7 +47,7 @@ for (let g = 0; g < GAMES; g++) {
       if (s.players[s.turn].gone) bug('turn of somebody who is out'); if (s.players.filter((y) => !y.gone).length < 2) bug('playing alone');
       if (s.open !== null && s.players[s.open].hand.length !== 1) bug('can be caught without one card'); if (s.players.some((y) => !y.gone && !y.hand.length)) bug('empty hand but no winner');
       if (s.pending < 0) bug('negative stack'); if (s.players.length !== room.table.length) bug('table and round differ');
-      if (room.anyone && !q.has(room.turnT) && !(room.free && room.here(room.table[s.turn]))) bug('nobody will ever move: the round is stuck');
+      if (room.anyone && !q.has(room.turnT) && !(room.free && (room.duo || room.here(room.table[s.turn])))) bug('nobody will ever move: the round is stuck');
       if (!room.table.some((y) => !y.bot && room.active(y))) bug('only computers play');
     }
     if (room.seats.filter((y) => !y.out).length > MAX) bug('too many seats');

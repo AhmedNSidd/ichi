@@ -4,10 +4,11 @@ import { newGame, apply, think, drop } from './engine.js';
 export const EMOTES = ['😂', '😭', '🤬', '😳', '🤯', '😱', '😎', '😈', '🥱', '👏', '💀', '🤡', '🫠', '🫣', '🤪', '🥳', '🍿'], CHAPPAL = '🩴'; // the chappal is thrown at somebody
 export const MAX = 7;
 const CREW = ['Moss', 'Juno', 'Pip', 'Otis', 'Wren', 'Bo'];
-// Nobody waits long for somebody who is not there: a missed turn is played for you, the next one in a row puts you out of the round.
-// Between two people nobody else is held up, so whoever is still on the page may miss one more, and a closed page gets more time.
-// [on the page, page closed, page closed between two people], in ms. After a missed turn there is less time.
-const TURN = [30000, 15000, 30000], AGAIN = [10000, 5000, 10000], CATCH = 2000, REMATCH = 30000, GRACE = 15000;
+// With three or more people nobody waits long: a missed turn is played for you, the next one in a row puts you out of the round.
+// [on the page, page closed], in ms. After a missed turn there is less time.
+// Between two people there is no clock at all: take your time, close the page, come back. Only when both are away and somebody
+// else sits there watching, the round ends after a while (AWAY).
+const TURN = [30000, 15000], AGAIN = [10000, 5000], AWAY = 120000, CATCH = 2000, REMATCH = 30000, GRACE = 15000;
 // How long the players' screens need to show something, so that computer players do not run ahead of them.
 const SHOWS = { play: 500, stack: 260, reverse: 380, skip: 420, shuffle: 460, call: 380, caught: 620, win: 900, out: 620 };
 const lasts = (ev) => ev.reduce((n, e) => n + (e.t === 'draw' ? (e.cards.length > 1 ? e.cards.length * 105 + 260 : 190) : SHOWS[e.t] || 0), 0);
@@ -194,17 +195,19 @@ export class Room {
     if (bots.length && this.rand() < 0.85) later(1700 + this.rand() * 1000, () => this.act(bots[Math.floor(this.rand() * bots.length)], { t: 'catch' }));
     if (this.table[who].bot) later(2300 + this.rand() * 900, () => this.act(who, { t: 'call' }));
   }
-  // The clock is there for whoever is waiting. With only computers around nobody is, so there is none.
-  get free() { return this.seats.filter((x) => !x.bot && this.here(x)).length < 2; }
+  // No more than two people left in the round, computers not counted.
   get duo() { return this.table.filter((x) => !x.bot && this.active(x)).length < 3; }
+  // No clock: between two people as long as one of them is there, and at a bigger table when nobody is waiting.
+  get free() { return this.duo ? this.table.some((x) => !x.bot && this.active(x) && this.here(x)) : this.seats.filter((x) => !x.bot && this.here(x)).length < 2; }
   // Would missing this turn put them out of the round? Only if somebody is waiting for them.
-  final(seat) { return !seat.bot && (seat.missed || 0) + 1 >= (this.duo && this.here(seat) ? 3 : 2) && this.seats.some((x) => x !== seat && !x.bot && this.here(x)); }
+  final(seat) { return !seat.bot && (this.duo ? !this.free : seat.missed > 0) && this.seats.some((x) => x !== seat && !x.bot && this.here(x)); }
   // Until when the player whose turn it is may think.
   until() {
     const seat = this.table[this.s.turn], here = this.here(seat);
-    if (here && !seat.bot && this.free) return Infinity;
+    if (!seat.bot && this.free && (here || this.duo)) return Infinity;
+    if (!seat.bot && this.duo) return Math.max(this.since, seat.since) + AWAY * this.k;
     const time = seat.missed ? AGAIN : TURN, k = this.k; // a connection that comes and goes cannot stretch a turn forever
-    return Math.min(Math.max(this.since, here ? 0 : seat.since) + time[here ? 0 : this.duo ? 2 : 1] * k, this.began + (time[0] + GRACE) * k);
+    return Math.min(Math.max(this.since, here ? 0 : seat.since) + time[here ? 0 : 1] * k, this.began + (time[0] + GRACE) * k);
   }
   schedule() {
     clearTimeout(this.turnT);

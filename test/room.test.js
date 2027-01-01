@@ -4,7 +4,7 @@ import { Room, clean } from '../src/room.js';
 import { rng, think } from '../src/engine.js';
 import { serve } from '../server.js';
 import { createHmac } from 'node:crypto';
-import { person, reach, caption } from '../src/telegram.js';
+import { person, reach, caption, startBot } from '../src/telegram.js';
 
 const K = (i) => 'k'.repeat(20) + i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -347,4 +347,35 @@ test('after an update the message in the group is still kept up to date', async 
     assert.match(two.where(code), /^[0-9a-f]{12}$/); assert.equal(two.where(code), one.where(code)); assert.equal(two.where('gnowhere22'), ''); // groups are told apart, also after an update, but not named
     await sleep(60); sit(room, 2); await sleep(1500); const edit = calls.find((c) => c[0] === 'editMessageText'); assert.equal(edit[1].message_id, 7); assert.equal(edit[1].chat_id, -5); assert.match(edit[1].text, /At the table/); room.close(); await two.stop();
   } finally { globalThis.fetch = real; }
+});
+
+test('a group that forbids link previews gets the message without the picture, and it stays that way', async () => {
+  const real = globalThis.fetch, calls = [], queue = []; let id = 0;
+  const allowed = { '-1': true, '-2': false }; // -3: the group does not say, and Telegram refuses the picture
+  globalThis.fetch = async (url, o) => {
+    const method = url.split('/').at(-1), b = JSON.parse(o.body), ok = (result) => ({ json: async () => ({ ok: true, result }) }); calls.push({ method, ...b });
+    if (method === 'getMe') return ok({ username: 'b' });
+    if (method === 'getUpdates') { await sleep(5); return ok(queue.splice(0).map((u) => ({ update_id: ++id, ...u }))); }
+    if (method === 'getChat') return b.chat_id === -3 ? { json: async () => ({ ok: false, description: 'no' }) } : ok({ permissions: { can_add_web_page_previews: allowed[b.chat_id] } });
+    if (method === 'sendMessage' && b.chat_id === -3 && b.link_preview_options.url) return { json: async () => ({ ok: false, description: 'Bad Request: CHAT_SEND_WEBPAGE_FORBIDDEN' }) };
+    return ok({ message_id: ++id });
+  };
+  const bot = startBot({ token: 'T', page: 'https://x/', log() {} }), pic = (c) => !!c.link_preview_options.url, of = (m) => calls.filter((c) => c.method === m);
+  try {
+    for (const chat of [-1, -2, -3]) queue.push({ message: { text: '/ichi', chat: { id: chat, type: 'supergroup' }, from: { first_name: 'A' } } });
+    for (const chat_type of ['private', 'supergroup', 'group', undefined]) queue.push({ inline_query: { id: String(chat_type), from: { first_name: 'A' }, chat_type } });
+    await sleep(150);
+    const sent = (chat) => of('sendMessage').filter((c) => c.chat_id === chat).map(pic);
+    assert.deepEqual([sent(-1), sent(-2), sent(-3)], [[true], [false], [true, false]]);
+    const offer = Object.fromEntries(of('answerInlineQuery').map((c) => [c.inline_query_id, c.results[0]]));
+    assert.deepEqual(['private', 'supergroup', 'group', 'undefined'].map((k) => pic(offer[k].input_message_content)), [true, false, false, false]);
+    for (const k of ['private', 'supergroup']) queue.push({ chosen_inline_result: { result_id: offer[k].id, from: { first_name: 'A' }, inline_message_id: k } });
+    await sleep(60);
+    const saved = JSON.parse(JSON.stringify(bot.save())); assert.equal(saved.find(([c]) => c === offer.supergroup.id)[1].refs[0].plain, true);
+    for (const [code] of saved) { const r = new Room(code, {}); r.join(K(1), 'Zoe'); r.open(K(1), { send() {} }); bot.changed(r); r.close(); }
+    await sleep(1500);
+    const edits = of('editMessageText'), edit = (f) => edits.filter(f).map(pic); assert.ok(edits.every((c) => !('plain' in c)));
+    assert.deepEqual([edit((c) => c.chat_id === -1), edit((c) => c.chat_id === -2), edit((c) => c.chat_id === -3)], [[true], [false], [false]]);
+    assert.deepEqual([edit((c) => c.inline_message_id === 'private'), edit((c) => c.inline_message_id === 'supergroup')], [[true], [false]]);
+  } finally { await bot.stop(); await sleep(20); globalThis.fetch = real; }
 });

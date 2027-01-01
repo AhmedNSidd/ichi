@@ -56,20 +56,21 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   for (const [code, p] of saved) posts.set(code, { ...p, room: rooms.get(code) || null });
   // A code for the group a table was sent to, so that groups can be counted without knowing them. '' when it was opened anywhere else.
   const where = (code) => { const c = posts.get(code)?.refs.find((r) => r.chat_id)?.chat_id; return c ? mac(token, 'group ' + c).toString('hex').slice(0, 12) : ''; };
-  const save = () => [...posts].map(([code, { by, refs, shown }]) => [code, { by, refs, shown }]);
+  const save = () => [...posts].map(([code, { by, refs, shown, plain }]) => [code, { by, refs, shown, plain }]);
   // Every letter typed after @the-bot asks for a table. When there are too many: first the ones that were never sent, then the ones nobody sits at.
   const spare = (f) => [...posts].find(([, p]) => f(p))?.[0];
   const post = (code, by) => { if (!posts.has(code)) { if (posts.size > 500) posts.delete(spare((p) => !p.refs.length) || spare((p) => !p.room?.anyone) || posts.keys().next().value); posts.set(code, { by, refs: [], room: null, made: Date.now() }); } return posts.get(code); };
-  const look = (code) => {
+  // The picture is a link preview, and groups can forbid those ("Embed Links"). Telegram then refuses the whole message, so there it goes without (plain).
+  const look = (code, plain) => {
     const p = posts.get(code), c = caption(p?.by, p?.room);
-    return { text: c.text, parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: c.button, url: `https://t.me/${me}?startapp=${code}` }]] } };
+    return { text: c.text, parse_mode: 'HTML', link_preview_options: plain ? { is_disabled: true } : { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [[{ text: c.button, url: `https://t.me/${me}?startapp=${code}` }]] } };
   };
   async function refresh(code) {
     const p = posts.get(code); if (!p) return;
     p.t = null; const now = look(code), text = now.text + now.reply_markup.inline_keyboard[0][0].text;
     if (text === p.shown) return;
     p.shown = text; p.at = Date.now();
-    for (const ref of p.refs) await api('editMessageText', { ...ref, ...now }).catch((e) => {
+    for (const { plain, ...ref } of p.refs) await api('editMessageText', { ...ref, ...now, ...(plain && { link_preview_options: look(code, true).link_preview_options }) }).catch((e) => {
       if (/not modified/.test(e.message)) return;
       log('bot:', e.message);
       if (on && (e.again || !/^editMessageText:/.test(e.message)) && (p.tries = (p.tries || 0) + 1) < 6) { p.shown = ''; p.t ||= setTimeout(refresh, ((e.again || 5) + 1) * 1000, code); } // too many at once, or no connection: later
@@ -85,17 +86,20 @@ export function startBot({ token, page, donate = '', saved = [], rooms = new Map
   // One group, one table: whoever sends /ichi while friends sit at a table, or right after somebody else did, gets that table. A full one stays among itself.
   const going = (chat) => [...posts].findLast(([, p]) => p.refs.some((r) => r.chat_id === chat) && (p.room ? p.room.anyone && p.room.seats.filter((x) => !x.out).length < MAX : Date.now() - p.made < 180000))?.[0];
   const keep = (code, by, ref) => { const p = post(code, by); p.refs.push(ref); if (p.room) { p.shown = ''; changed(p.room); } else p.shown = look(code).text + look(code).reply_markup.inline_keyboard[0][0].text; };
-  const article = (code) => { const { text, reply_markup, ...rest } = look(code); return { type: 'article', id: code, title: 'Play Ichi', description: 'Tap here to send it to this chat', thumbnail_url: page + 'icon.png', thumbnail_width: 512, thumbnail_height: 512, input_message_content: { message_text: text, ...rest }, reply_markup }; };
+  const article = (code, plain) => { const { text, reply_markup, ...rest } = look(code, plain); return { type: 'article', id: code, title: 'Play Ichi', description: 'Tap here to send it to this chat', thumbnail_url: page + 'icon.png', thumbnail_width: 512, thumbnail_height: 512, input_message_content: { message_text: text, ...rest }, reply_markup }; };
   async function news(u) {
-    if (u.inline_query) { const code = chatTable(); post(code, u.inline_query.from.first_name); return api('answerInlineQuery', { inline_query_id: u.inline_query.id, cache_time: 0, is_personal: true, results: [article(code)] }); }
-    if (u.chosen_inline_result) { const c = u.chosen_inline_result; return c.inline_message_id && CHAT_TABLE.test(c.result_id) && keep(c.result_id, c.from.first_name, { inline_message_id: c.inline_message_id }); }
+    // Here Telegram only tells the kind of chat, not which one or what it allows: in groups always without the picture.
+    if (u.inline_query) { const code = chatTable(), plain = !['sender', 'private', 'channel'].includes(u.inline_query.chat_type); post(code, u.inline_query.from.first_name).plain = plain; return api('answerInlineQuery', { inline_query_id: u.inline_query.id, cache_time: 0, is_personal: true, results: [article(code, plain)] }); }
+    if (u.chosen_inline_result) { const c = u.chosen_inline_result; return c.inline_message_id && CHAT_TABLE.test(c.result_id) && keep(c.result_id, c.from.first_name, { inline_message_id: c.inline_message_id, plain: posts.get(c.result_id)?.plain ?? true }); }
     const m = u.message, word = m?.text?.match(/^\/(\w+)(?:@(\w+))?/);
     if (!word || (word[2] && word[2].toLowerCase() !== me.toLowerCase())) return;
     if (m.chat.type !== 'private') {
       if (!['play', 'ichi'].includes(word[1].toLowerCase()) && !(word[1] === 'start' && /start(@\w+)? play$/i.test(m.text))) return; // "/start play" is what Telegram sends for the "add me to your group" link. /play stays for groups that know it, but other game bots have one too
+      let plain = (await api('getChat', { chat_id: m.chat.id }, 4000).catch(() => null))?.permissions?.can_add_web_page_previews === false;
       const code = going(m.chat.id) || chatTable(), by = m.from?.first_name; post(code, by);
-      const sent = await api('sendMessage', { chat_id: m.chat.id, message_thread_id: m.is_topic_message ? m.message_thread_id : undefined, ...look(code) });
-      return keep(code, by, { chat_id: m.chat.id, message_id: sent.message_id });
+      const send = () => api('sendMessage', { chat_id: m.chat.id, message_thread_id: m.is_topic_message ? m.message_thread_id : undefined, ...look(code, plain) });
+      const sent = await send().catch((e) => { if (plain || e.again || !/^sendMessage:/.test(e.message)) throw e; plain = true; return send(); }); // refused: once more without the picture
+      return keep(code, by, { chat_id: m.chat.id, message_id: sent.message_id, plain });
     }
     if (word[1] === 'donate' && donate) return api('sendMessage', { chat_id: m.chat.id, text: 'Ichi is free and stays free. If you’d like to chip in: ' + donate, link_preview_options: { is_disabled: true } });
     return api('sendMessage', { chat_id: m.chat.id, text: ABOUT + '\n\nIn a group, send /ichi to start a game.', parse_mode: 'HTML', link_preview_options: { url: page + 'banner.jpg', prefer_large_media: true, show_above_text: true }, reply_markup: { inline_keyboard: [

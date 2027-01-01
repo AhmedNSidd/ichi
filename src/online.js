@@ -366,7 +366,7 @@ function table(code) {
     // The server took the move, but the news of it does not come: the line is dead without the phone knowing. Get a new one at once.
     sure('move', { a, once: token() }, () => mine === moves && (waiting || !turn)).then((r) => { if (r.seq > seq) setTimeout(() => { if (!ended && r.seq > seq) connect(); }, 900); }).catch((e) => {
       if (ended || mine !== moves || turn && !waiting) return; // the news of it was faster than the answer
-      if (!refused(e)) { sorry(e); listen(2000); }
+      if (!refused(e)) { sorry(e); listen(2000); } else connect(); // refused: the table is not as it looks here, so fetch it
       if (!turn) return;
       waiting = false; fly = null; if (offer === 'going') offer = ''; if (s && hands[ME]) { lift = -1; layHand(); controls(); }
     });

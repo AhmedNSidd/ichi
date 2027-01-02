@@ -32,6 +32,8 @@ export class Room {
     if (old?.out && this.seats.filter((x) => !x.out).length >= MAX) fail('table is full'); // somebody took the chair
     if (old) { old.name = name; old.pic = pic; old.out = false; this.roster(); return old; }
     if (this.seats.filter((x) => !x.out).length >= MAX) fail('table is full');
+    const back = this.table.find((x) => x.key && x.key === key); // left after the last round, which is still on the scoreboard: the same chair and wins, not a second one
+    if (back) { Object.assign(back, { name, pic, ready: false, since: Date.now() }); back.out = false; this.seats.push(back); this.roster(); return back; }
     const seat = { key, id: ++this.ids, name, pic, wins: 0, streams: new Set(), out: false, since: Date.now(), said: [], felt: 0 };
     this.seats.push(seat); this.roster();
     return seat;

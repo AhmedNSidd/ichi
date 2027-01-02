@@ -259,6 +259,19 @@ test('the message in the chat tells what is going on at the table', () => {
   ps.forEach((p) => p.off()); assert.match(caption('x', room).text, /won the game!/); room.close();
 });
 
+test('whoever leaves after the round and comes back has the same chair and wins, and stands on the scoreboard once', () => {
+  for (const way of ['left', 'away', 'early']) {
+    const room = new Room('t', { rand: rng(3) }), ps = sit(room, 3); room.deal(ps[0].key);
+    const loser = ps[(room.s.turn + 1) % 3]; if (way === 'early') room.leave(loser.key);
+    const s = room.s, w = s.turn; s.color = 'r'; s.pending = 0; s.players[w].hand = [{ id: 900, c: 'r', v: '1' }]; room.move(ps[w].key, { t: 'play', card: 900 }); assert.equal(room.phase, 'over');
+    for (const p of way === 'early' ? [ps[w]] : [ps[w], loser]) { if (way === 'away') { p.off(); room.seat(p.key).since = 0; room.sweep(); } else room.leave(p.key); assert.equal(room.seat(p.key), undefined); }
+    for (const p of [ps[w], loser]) { room.join(p.key, 'Back'); room.open(p.key, { send() {} }); }
+    assert.equal(room.seats.length, 3); assert.equal(new Set(room.seats.map((x) => x.id)).size, 3); assert.equal(room.seat(ps[w].key).wins, 1);
+    assert.equal(caption('x', room).text.match(/^\d\. /gm).length, 3, way);
+    for (const p of ps) room.deal(p.key); assert.equal(room.phase, 'playing'); assert.equal(room.table.length, 3); room.close();
+  }
+});
+
 test('whoever pressed Rematch stays ready until somebody else does', async () => {
   const room = new Room('t', { k: 0.004, rand: rng(3) }), ps = sit(room, 2); room.deal(ps[0].key);
   const s = room.s, w = s.turn; s.color = 'r'; s.pending = 0; s.players[w].hand = [{ id: 900, c: 'r', v: '1' }]; room.move(ps[w].key, { t: 'play', card: 900 });
